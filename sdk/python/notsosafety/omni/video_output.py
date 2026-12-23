@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import subprocess
 import time
 from concurrent.futures import CancelledError
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -56,15 +58,27 @@ def _encoding_options(fmt, quality, rate, source_rate):
     return options
 
 
+@lru_cache(maxsize=1)
+def _frame_sync(ffmpeg):
+    # Probe without input. Older builds only accept -vsync, which FFmpeg 9 removed.
+    mode = ("-fps_mode", "passthrough")
+    probe = subprocess.run(
+        [ffmpeg, "-nostdin", "-v", "error", *mode, "-version"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+    )
+    return mode if probe.returncode == 0 else ("-vsync", "0")
+
+
 def _encode(source, output, size, cancelled, budget, options):
     long, short = size
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     # Use the actual orientation after FFmpeg applies any display rotation.
     scale = f"scale='if(gte(iw,ih),{long},{short})':'if(gte(iw,ih),{short},{long})'"
     command = [
-        "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
+        ffmpeg, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
         "-max_pixels", str(video.MAX_DELIVERY_PIXELS), "-threads", "2", "-filter_threads", "1",
         "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
-        "-map_metadata:s", "-1", "-map_chapters", "-1", "-sn", "-dn", "-vf", scale, "-vsync", "0",
+        "-map_metadata:s", "-1", "-map_chapters", "-1", "-sn", "-dn", "-vf", scale, *_frame_sync(ffmpeg),
         *options, "-threads:v", "2", "-pix_fmt", "yuv420p", "-b:a", "128k", "-ac", "2", "-fflags", "+bitexact",
         "-frames:v", str(_MAX_FRAMES + 1), "-fs", str(budget + 1), str(output),
     ]
@@ -89,21 +103,22 @@ def _encode(source, output, size, cancelled, budget, options):
 
 
 def _video_duration(stream, container):
-    if "duration" in stream:
-        return float(stream["duration"])
-    # Matroska and WebM can store the video end timestamp as a stream tag.
+    # Prefer the track's end tag over a duration inferred from the whole container.
     end = stream.get("tags", {}).get("DURATION")
     if end:
         h, m, s = end.split(":")
         return int(h) * 3600 + int(m) * 60 + float(s) - float(stream.get("start_time", 0))
+    if "duration" in stream:
+        return float(stream["duration"])
     return float(container["duration"])
 
 
 def _verify(output, meta, size, count, has_audio, limits, fmt):
     # A partial file can still have a valid header. Count the muxed packets
     # since WebM and Matroska often omit the frame count from their headers.
+    options = video._WEBM_PROBE_OPTIONS if fmt == "webm" else ()
     probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_packets", "-show_entries",
+        ["ffprobe", "-v", "error", "-protocol_whitelist", "file", *options, "-count_packets", "-show_entries",
          "stream=codec_name,width,height,nb_read_packets,duration,start_time:stream_tags=DURATION:format=duration",
          "-of", "json", str(output)],
         capture_output=True, check=True, timeout=10,
@@ -139,13 +154,15 @@ def transcode(data, meta, size, cancelled, limits):
     try:
         with TemporaryDirectory(prefix="notsosafety-") as directory:
             source = Path(directory) / "upload"
+            mime = detect_type(data)
             fmt = limits.video_format
             if fmt == "passthrough":
-                fmt = VIDEO_EXTENSIONS.get(detect_type(data), "mp4")
+                fmt = VIDEO_EXTENSIONS.get(mime, "mp4")
             output = Path(directory) / f"resized.{fmt}"
             source.write_bytes(data)
             scan = video._probe_frame_count_and_stream(
                 str(source), meta, timeout_s=20, full_scan=True, max_frames=_MAX_FRAMES,
+                webm=mime == "video/webm",
             )
             if scan["timeout"] or scan["stream_changed"] or not scan["seen_frames"]:
                 return None, "stream_validation_failed"

@@ -27,6 +27,8 @@ def _build(folder):
     if path.exists():
         return path.read_bytes()
     path.write_bytes(b"original")
+    # Model a private compiler output even when the runner uses umask 0002.
+    path.chmod(0o600)
     return b"original"
 
 
@@ -39,7 +41,7 @@ def test_compilation_published_only_once(tmp_path):
     assert sorted(p.name for p in root.iterdir()) == ["key", "other"]
 
 
-@pytest.mark.parametrize("corruption", ["change", "remove", "link", "marker", "program", "permissions"])
+@pytest.mark.parametrize("corruption", ["change", "remove", "link", "marker", "program", "writable", "permissions"])
 def test_corrupt_or_unsafe_program_is_never_loaded(tmp_path, corruption):
     open_cached(tmp_path, "key", _build)
     entry = tmp_path / "notsosafety-coreml-v1" / "key"
@@ -56,6 +58,8 @@ def test_corrupt_or_unsafe_program_is_never_loaded(tmp_path, corruption):
     elif corruption == "program":
         target.parent.rename(entry / "elsewhere")
         target.parent.symlink_to(entry / "elsewhere", target_is_directory=True)
+    elif corruption == "writable":
+        target.chmod(0o660)
     else:
         entry.chmod(0o755)
     with pytest.raises(CacheUnavailable):

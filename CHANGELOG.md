@@ -1,5 +1,11 @@
 # NotSoSafety SDK release notes
 
+## Python 0.1.0a15
+
+- Fixed video resizing with FFmpeg 9. The encoder preserves frame timing with the option supported by the installed FFmpeg build.
+- Fixed WebM resizing with FFmpeg 8.0 when a valid Opus track triggers a parser error at the end of the file.
+- Fixed ClamAV readiness on platforms without Unix domain sockets. The local adapter reports the daemon as unavailable and malware scans remain incomplete.
+
 ## Python 0.1.0a14 and Node.js 0.1.0-alpha.7
 
 The [Python package](sdk/python/README.md) now lives in `sdk/python` and the [Node.js package](sdk/typescript/README.md) in `sdk/typescript`. Run package-specific commands in the corresponding directory. Run [build and verification scripts](README.md#build-the-packages-from-source) from the repository root. The [server](server/README.md) and HTTP schemas remain at the top level.

@@ -37,7 +37,9 @@ jobs:
           cd "$RUNNER_TEMP/second"
           cmp ../first/SHA256SUMS SHA256SUMS
           sha256sum --check SHA256SUMS
-          cat SHA256SUMS
+          while read -r digest package; do
+            echo "::notice title=Package SHA-256::$digest  $package"
+          done < SHA256SUMS
           {
             echo "### Rebuilt packages for $GITHUB_SHA"
             echo '```'
@@ -46,6 +48,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   python:
+    env:
+      PYTEST_ADDOPTS: --junitxml=pytest-results.xml
     strategy:
       fail-fast: false
       matrix:
@@ -88,13 +92,26 @@ jobs:
         run: |
           wheel=(dist/*.whl)
           python -B -m pip install "${wheel[0]}[files,server,links]" regex Pillow jsonschema numpy
-          python -I -B -X utf8 -m pytest -q -rs -p no:cacheprovider tests/test_remote_server.py tests/test_omni_files.py tests/test_omni_security.py tests/test_intelligence.py tests/test_omni_cli.py tests/test_sdk_runtime.py tests/test_sdk_schema.py
+          python -I -B -X utf8 -m pytest -q -rfEs -p no:cacheprovider tests/test_remote_server.py tests/test_omni_files.py tests/test_omni_security.py tests/test_intelligence.py tests/test_omni_cli.py tests/test_sdk_runtime.py tests/test_sdk_schema.py
       - name: Test the installed CPU package, ONNX graphs and synthetic media
         run: |
           wheel=(dist/*.whl)
           python -B -m pip install "${wheel[0]}[standard]" "onnx>=1.20"
           python -B -m pip check
-          python -I -B -X utf8 -m pytest -q -rs -p no:cacheprovider tests
+          python -I -B -X utf8 -m pytest -q -rfEs -p no:cacheprovider tests
+      - name: Annotate failed tests without publishing tracebacks
+        if: failure() && hashFiles('sdk/python/pytest-results.xml') != ''
+        run: |
+          python -I -B -X utf8 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          for case in ET.parse("pytest-results.xml").iter("testcase"):
+              if case.find("failure") is None and case.find("error") is None:
+                  continue
+              name = f"{case.get('classname')}::{case.get('name')}"
+              message = name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=pytest::{message}")
+          PY
       - name: Check the CPU image with only the wheel and Dockerfile
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         working-directory: .

@@ -158,6 +158,15 @@ def test_pdf_features_and_encryption_are_independent():
     assert inspect_file(b"%PDF-1.7\n")[0]["status"] == "error"
 
 
+def test_clamav_without_unix_sockets(monkeypatch):
+    monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+    monkeypatch.setattr(socket, "socket", lambda *args: pytest.fail("unexpected socket"))
+    provider = ClamAV()
+    assert provider.readiness() == {"ready": False, "reason": "daemon_unavailable"}
+    coverage, findings = scan_malware(b"example", provider)
+    assert coverage["verdict"] == "incomplete" and not findings
+
+
 def _fake_clamd(monkeypatch, result, age=0):
     from unittest.mock import MagicMock
 

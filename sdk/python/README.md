@@ -17,7 +17,7 @@ python -B -m pip install --no-compile './sdk/python[standard]'
 If you have a wheel, you can skip the source installation. From the directory containing the release files, verify them against a trusted copy of `SHA256SUMS` with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Then install the wheel.
 
 ```sh
-python -B -m pip install --no-compile './notsosafety-0.1.0a14-py3-none-any.whl[standard]'
+python -B -m pip install --no-compile './notsosafety-0.1.0a15-py3-none-any.whl[standard]'
 ```
 
 For text alone, replace `standard` with `text` in either install command. Inspect the plan and scan a message. The first scan downloads missing model files from Hugging Face.

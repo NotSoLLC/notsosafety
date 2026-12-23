@@ -161,6 +161,52 @@ def test_video_format_quality_and_passthrough(tmp_path, fmt, mime, codec, audio)
         assert limited.downscaled_media is None and limited.media.downscaled_video_error == "byte_limit_exceeded"
 
 
+def test_webm_uses_video_track_duration_and_rejects_partial_output(tmp_path, monkeypatch):
+    from notsosafety import video
+    from notsosafety.omni.video_output import DEFAULT_DOWNSCALE, _verify
+
+    path = tmp_path / "resized.webm"
+    path.write_bytes(b"\x1aE\xdf\xa3webm")
+    meta = video.VideoMetadata(128, 72, 1, 10, 10, "vp9", "yuv420p", False)
+    picture = {
+        "codec_name": "vp9", "width": 96, "height": 54, "nb_read_packets": "10",
+        "duration": "1.5", "tags": {"DURATION": "00:00:01.000"},
+    }
+    info = {"streams": [picture, {"codec_name": "opus", "nb_read_packets": "75"}], "format": {"duration": "1.5"}}
+    errors = b""
+
+    def probe(args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, json.dumps(info).encode(), errors)
+
+    monkeypatch.setattr(subprocess, "run", probe)
+    args = (path, meta, (96, 54), 10, True, DEFAULT_DOWNSCALE, "webm")
+    assert _verify(*args).duration_s == 1
+    errors = b"File ended prematurely"
+    with pytest.raises(ValueError):
+        _verify(*args)
+    errors = b""
+    picture["nb_read_packets"] = "5"
+    with pytest.raises(ValueError):
+        _verify(*args)
+
+
+@pytest.mark.parametrize("code,expected", [(0, ("-fps_mode", "passthrough")), (1, ("-vsync", "0"))])
+def test_frame_sync_probes_once_without_media(monkeypatch, code, expected):
+    from notsosafety.omni.video_output import _frame_sync
+
+    calls = []
+
+    def probe(args, **kwargs):
+        calls.append(args)
+        assert kwargs["timeout"] > 0
+        return subprocess.CompletedProcess(args, code)
+
+    monkeypatch.setattr(subprocess, "run", probe)
+    binary = f"test-ffmpeg-{code}"
+    assert _frame_sync(binary) == _frame_sync(binary) == expected
+    assert calls == [[binary, "-nostdin", "-v", "error", "-fps_mode", "passthrough", "-version"]]
+
+
 def test_video_passthrough_uses_source_rate_and_respects_budget():
     pytest.importorskip("numpy")
     pytest.importorskip("PIL.Image")

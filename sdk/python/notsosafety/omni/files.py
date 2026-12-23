@@ -279,6 +279,8 @@ class ClamAV:
             raise ValueError("ClamAV limits must be finite and positive")
 
     def _request(self, command, deadline, data=None):
+        if not hasattr(socket, "AF_UNIX"):
+            raise OSError("Local ClamAV requires Unix domain sockets")
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
 
             def set_timeout():

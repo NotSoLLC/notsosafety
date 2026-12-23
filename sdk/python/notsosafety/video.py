@@ -758,6 +758,11 @@ def _probe_ffprobe(path: str, timeout_s: float) -> tuple[VideoMetadata | None, l
     return meta, list(dict.fromkeys(reasons))
 
 
+# WebM supplies packet boundaries. FFmpeg 8.0's extra Opus parser reports
+# a spurious packet error at EOF. Keep decoding and checking the video frames.
+_WEBM_PROBE_OPTIONS = ("-fflags", "+noparse+nofillin")
+
+
 def _probe_frame_count_and_stream(
     path: str,
     meta: VideoMetadata,
@@ -765,6 +770,7 @@ def _probe_frame_count_and_stream(
     timeout_s: float,
     full_scan: bool = False,
     max_frames: int | None = None,
+    webm: bool = False,
 ) -> dict:
     entries = "frame=width,height,pix_fmt,best_effort_timestamp_time"
     if max_frames is not None:
@@ -774,6 +780,8 @@ def _probe_frame_count_and_stream(
         "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe", "-select_streams", "v:0",
         "-show_entries", entries,
     ]
+    if webm:
+        cmd.extend(_WEBM_PROBE_OPTIONS)
     if max_frames is not None:
         cmd.extend(["-threads", "2", "-max_pixels", str(MAX_DELIVERY_PIXELS),
                     "-read_intervals", f"%+#{max_frames + 1}"])
