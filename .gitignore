@@ -1,0 +1,27 @@
+# Local environments and credentials
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+*.pem
+*.key
+.npmrc
+.pypirc
+
+# Build output, dependencies and caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+node_modules/
+build/
+dist/
+/release/
+*.whl
+*.tgz
+.DS_Store

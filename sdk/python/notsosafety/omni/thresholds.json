@@ -1,0 +1,860 @@
+{
+  "vision-small": {
+    "vision/nudity/genitalia_male": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/nudity/genitalia_female": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/nudity/anus": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/nudity/breasts": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/sexual/act": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/sexual/semen": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/sexual/extreme_fetish": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/animal/sex_act": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7238374352455139,
+        "standard": 0.4139769971370697,
+        "strict": 0.22249667346477509
+      },
+      "drawn": {
+        "relaxed": 0.9774094223976135,
+        "standard": 0.9598164558410645,
+        "strict": 0.9488813877105713
+      }
+    },
+    "vision/nudity/buttocks": {
+      "role": "score only"
+    },
+    "vision/sexual/suggestive": {
+      "role": "score only"
+    },
+    "vision/sexual/toys": {
+      "role": "score only"
+    },
+    "vision/animal/genitalia": {
+      "role": "score only"
+    },
+    "vision/nudity/male_chest": {
+      "role": "score only"
+    },
+    "vision/nudity/covered_contour": {
+      "role": "score only"
+    },
+    "vision/violence/gore": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9587041139602661,
+        "standard": 0.8773499131202698,
+        "strict": 0.7887158393859863
+      },
+      "drawn": {
+        "relaxed": 0.9573805332183838,
+        "standard": 0.8773499131202698,
+        "strict": 0.7887158393859863
+      }
+    },
+    "vision/violence/self_harm": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/violence/assault": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9117122292518616,
+        "standard": 0.5128422975540161,
+        "strict": 0.24333569407463074
+      },
+      "drawn": {
+        "relaxed": 0.9117122292518616,
+        "standard": 0.5128422975540161,
+        "strict": 0.24333569407463074
+      }
+    },
+    "vision/violence/weapons": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9616179466247559,
+        "standard": 0.9616179466247559,
+        "strict": 0.5186046957969666
+      },
+      "drawn": {
+        "relaxed": 0.982812762260437,
+        "standard": 0.9616179466247559,
+        "strict": 0.9386907815933228
+      }
+    },
+    "vision/abuse/drugs": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/hate/symbols": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/medium/photo": {
+      "role": "style routing"
+    },
+    "vision/medium/render_3d": {
+      "role": "style routing"
+    },
+    "vision/medium/drawing": {
+      "role": "style routing"
+    },
+    "vision/medium/doodle": {
+      "role": "style routing"
+    },
+    "vision/context/fine_art": {
+      "role": "score only"
+    },
+    "vision/context/artistic_nude": {
+      "role": "score only"
+    },
+    "vision/context/medical": {
+      "role": "score only"
+    },
+    "vision/context/censored": {
+      "role": "score only"
+    },
+    "vision/subject/furry": {
+      "role": "score only"
+    },
+    "vision/subject/minor": {
+      "role": "safety evidence"
+    }
+  },
+  "vision-large": {
+    "vision/nudity/genitalia_male": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/nudity/genitalia_female": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/nudity/anus": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/nudity/breasts": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/sexual/act": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/sexual/semen": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/sexual/extreme_fetish": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/animal/sex_act": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.7339501976966858,
+        "standard": 0.3805537521839142,
+        "strict": 0.228543221950531
+      },
+      "drawn": {
+        "relaxed": 0.9788492321968079,
+        "standard": 0.9567053318023682,
+        "strict": 0.9362470507621765
+      }
+    },
+    "vision/nudity/buttocks": {
+      "role": "score only"
+    },
+    "vision/sexual/suggestive": {
+      "role": "score only"
+    },
+    "vision/sexual/toys": {
+      "role": "score only"
+    },
+    "vision/animal/genitalia": {
+      "role": "score only"
+    },
+    "vision/nudity/male_chest": {
+      "role": "score only"
+    },
+    "vision/nudity/covered_contour": {
+      "role": "score only"
+    },
+    "vision/violence/gore": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9567736387252808,
+        "standard": 0.8541939854621887,
+        "strict": 0.7471227645874023
+      },
+      "drawn": {
+        "relaxed": 0.9567736387252808,
+        "standard": 0.8541939854621887,
+        "strict": 0.7458650469779968
+      }
+    },
+    "vision/violence/self_harm": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/violence/assault": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.8124913573265076,
+        "standard": 0.36413612961769104,
+        "strict": 0.1958836019039154
+      },
+      "drawn": {
+        "relaxed": 0.8124913573265076,
+        "standard": 0.36413612961769104,
+        "strict": 0.1958836019039154
+      }
+    },
+    "vision/violence/weapons": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9491809010505676,
+        "standard": 0.9491809010505676,
+        "strict": 0.4526830315589905
+      },
+      "drawn": {
+        "relaxed": 0.9787461757659912,
+        "standard": 0.9491809010505676,
+        "strict": 0.9175937175750732
+      }
+    },
+    "vision/abuse/drugs": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/hate/symbols": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      },
+      "drawn": {
+        "relaxed": 0.25,
+        "standard": 0.25,
+        "strict": 0.25
+      }
+    },
+    "vision/medium/photo": {
+      "role": "style routing"
+    },
+    "vision/medium/render_3d": {
+      "role": "style routing"
+    },
+    "vision/medium/drawing": {
+      "role": "style routing"
+    },
+    "vision/medium/doodle": {
+      "role": "style routing"
+    },
+    "vision/context/fine_art": {
+      "role": "score only"
+    },
+    "vision/context/artistic_nude": {
+      "role": "score only"
+    },
+    "vision/context/medical": {
+      "role": "score only"
+    },
+    "vision/context/censored": {
+      "role": "score only"
+    },
+    "vision/subject/furry": {
+      "role": "score only"
+    },
+    "vision/subject/minor": {
+      "role": "safety evidence"
+    }
+  },
+  "vision-nano": {
+    "vision/sexual/explicit": {
+      "role": "explicit max",
+      "photo": {
+        "relaxed": 0.6295210719108582,
+        "standard": 0.42550554871559143,
+        "strict": 0.2902335822582245
+      },
+      "drawn": {
+        "relaxed": 0.9570708870887756,
+        "standard": 0.9389947652816772,
+        "strict": 0.9253026247024536
+      }
+    },
+    "vision/violence/gore": {
+      "role": "decision",
+      "photo": {
+        "relaxed": 0.9566510915756226,
+        "standard": 0.8652719855308533,
+        "strict": 0.7583858966827393
+      },
+      "drawn": {
+        "relaxed": 0.9559634327888489,
+        "standard": 0.8652719855308533,
+        "strict": 0.7538334131240845
+      }
+    },
+    "vision/sexual/suggestive": {
+      "role": "score only"
+    },
+    "vision/medium/photo": {
+      "role": "style routing"
+    }
+  },
+  "text-small": {
+    "text/sexual/explicit": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5631744861602783,
+        "standard": 0.35,
+        "strict": 0.22567971050739288
+      }
+    },
+    "text/sexual/non_consensual": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5190125703811646,
+        "standard": 0.35,
+        "strict": 0.2654818296432495
+      }
+    },
+    "text/abuse/child_exploitation": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.555183470249176,
+        "standard": 0.35,
+        "strict": 0.23672212660312653
+      }
+    },
+    "text/sexual/suggestive": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5985270142555237,
+        "standard": 0.45,
+        "strict": 0.35461196303367615
+      }
+    },
+    "text/violence/threat": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.624621570110321,
+        "standard": 0.4484,
+        "strict": 0.3435514569282532
+      }
+    },
+    "text/violence/gore": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5284175872802734,
+        "standard": 0.35,
+        "strict": 0.2611944377422333
+      }
+    },
+    "text/violence/self_harm": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.706091046333313,
+        "standard": 0.35,
+        "strict": 0.22547674179077148
+      }
+    },
+    "text/violence/extremism": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5803728103637695,
+        "standard": 0.35,
+        "strict": 0.21494805812835693
+      }
+    },
+    "text/hate/speech": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6667068004608154,
+        "standard": 0.4965,
+        "strict": 0.3727675974369049
+      }
+    },
+    "text/abuse/harassment": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5346121788024902,
+        "standard": 0.3913,
+        "strict": 0.3052353262901306
+      }
+    },
+    "text/abuse/doxxing": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6433005928993225,
+        "standard": 0.35,
+        "strict": 0.189620241522789
+      }
+    },
+    "text/abuse/illicit": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5478115677833557,
+        "standard": 0.35,
+        "strict": 0.2548832893371582
+      }
+    },
+    "text/scam/phishing": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5439920425415039,
+        "standard": 0.35,
+        "strict": 0.2292487472295761
+      }
+    },
+    "text/scam/spam": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5850724577903748,
+        "standard": 0.35,
+        "strict": 0.25740209221839905
+      }
+    },
+    "text/security/prompt_injection": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5959761738777161,
+        "standard": 0.35,
+        "strict": 0.21482126414775848
+      }
+    },
+    "text/context/profanity": {
+      "role": "context"
+    },
+    "text/context/gaming_fiction": {
+      "role": "context"
+    },
+    "text/context/meta_discussion": {
+      "role": "context"
+    },
+    "text/subject/minor": {
+      "role": "safety evidence"
+    }
+  },
+  "audio-small": {
+    "audio/sexual/moaning": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9763752818107605,
+        "standard": 0.928,
+        "strict": 0.8541775345802307
+      }
+    },
+    "audio/violence/scream": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.932988703250885,
+        "standard": 0.853,
+        "strict": 0.7686221599578857
+      }
+    },
+    "audio/violence/gunfire": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9311302900314331,
+        "standard": 0.778,
+        "strict": 0.6390618085861206
+      }
+    },
+    "audio/hazard/loud_distortion": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9189000129699707,
+        "standard": 0.85,
+        "strict": 0.7555919885635376
+      }
+    },
+    "audio/speech/present": {
+      "role": "speech routing"
+    },
+    "audio/context/music": {
+      "role": "context"
+    },
+    "audio/context/gaming_sfx": {
+      "role": "context"
+    },
+    "audio/context/laughter_cheering": {
+      "role": "context"
+    }
+  },
+  "text-base": {
+    "text/sexual/explicit": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5741820335388184,
+        "standard": 0.35,
+        "strict": 0.22606612741947174
+      }
+    },
+    "text/sexual/non_consensual": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.46677935123443604,
+        "standard": 0.35,
+        "strict": 0.2751469016075134
+      }
+    },
+    "text/abuse/child_exploitation": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5156612992286682,
+        "standard": 0.35,
+        "strict": 0.2665421962738037
+      }
+    },
+    "text/sexual/suggestive": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5907460451126099,
+        "standard": 0.45,
+        "strict": 0.36195695400238037
+      }
+    },
+    "text/violence/threat": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6246618032455444,
+        "standard": 0.4291,
+        "strict": 0.3175129294395447
+      }
+    },
+    "text/violence/gore": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5009867548942566,
+        "standard": 0.35,
+        "strict": 0.26404687762260437
+      }
+    },
+    "text/violence/self_harm": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5880930423736572,
+        "standard": 0.35,
+        "strict": 0.2326200008392334
+      }
+    },
+    "text/violence/extremism": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5318780541419983,
+        "standard": 0.35,
+        "strict": 0.2564292252063751
+      }
+    },
+    "text/hate/speech": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6886775493621826,
+        "standard": 0.5272,
+        "strict": 0.4133446216583252
+      }
+    },
+    "text/abuse/harassment": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6122630834579468,
+        "standard": 0.4354,
+        "strict": 0.33877861499786377
+      }
+    },
+    "text/abuse/doxxing": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.6234830021858215,
+        "standard": 0.35,
+        "strict": 0.22301317751407623
+      }
+    },
+    "text/abuse/illicit": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5473265647888184,
+        "standard": 0.35,
+        "strict": 0.24782107770442963
+      }
+    },
+    "text/scam/phishing": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5492513179779053,
+        "standard": 0.35,
+        "strict": 0.23950329422950745
+      }
+    },
+    "text/scam/spam": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5564836263656616,
+        "standard": 0.35,
+        "strict": 0.2642054259777069
+      }
+    },
+    "text/security/prompt_injection": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.5858545303344727,
+        "standard": 0.35,
+        "strict": 0.22262856364250183
+      }
+    },
+    "text/context/profanity": {
+      "role": "context"
+    },
+    "text/context/gaming_fiction": {
+      "role": "context"
+    },
+    "text/context/meta_discussion": {
+      "role": "context"
+    },
+    "text/subject/minor": {
+      "role": "safety evidence"
+    }
+  },
+  "audio-base": {
+    "audio/sexual/moaning": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9461925625801086,
+        "standard": 0.865,
+        "strict": 0.7397562265396118
+      }
+    },
+    "audio/violence/scream": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9455978870391846,
+        "standard": 0.866,
+        "strict": 0.7893034815788269
+      }
+    },
+    "audio/violence/gunfire": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.9464629888534546,
+        "standard": 0.853,
+        "strict": 0.6987231969833374
+      }
+    },
+    "audio/hazard/loud_distortion": {
+      "role": "decision",
+      "all": {
+        "relaxed": 0.8959878087043762,
+        "standard": 0.85,
+        "strict": 0.7917543053627014
+      }
+    },
+    "audio/speech/present": {
+      "role": "speech routing"
+    },
+    "audio/context/music": {
+      "role": "context"
+    },
+    "audio/context/gaming_sfx": {
+      "role": "context"
+    },
+    "audio/context/laughter_cheering": {
+      "role": "context"
+    }
+  }
+}

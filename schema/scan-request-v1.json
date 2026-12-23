@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NotSoSafety API request options v1",
+  "description": "Choose the definition matching the endpoint. These options are a JSON body or the JSON options part of a multipart upload. Each input needs text, a file part, or both. A multipart input may have no JSON properties. The server checks file presence, operator permissions and model-specific restrictions.",
+  "anyOf": [
+    {"$ref": "#/$defs/plan"}, {"$ref": "#/$defs/scan"},
+    {"$ref": "#/$defs/batch"}, {"$ref": "#/$defs/policies"}
+  ],
+  "$defs": {
+    "probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {"$ref": "#/$defs/probability"},
+          {
+            "type": "object", "minProperties": 1,
+            "propertyNames": {"enum": ["photo", "drawn", "drawing", "doodle", "render_3d"]},
+            "additionalProperties": {"$ref": "#/$defs/probability"}
+          }
+        ]
+      }
+    },
+    "preset": {"enum": ["relaxed", "standard", "strict"]},
+    "policy": {
+      "oneOf": [
+        {"$ref": "#/$defs/preset"},
+        {
+          "type": "object", "required": ["name"], "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "pattern": "\\S", "not": {"$ref": "#/$defs/preset"}},
+            "preset": {"$ref": "#/$defs/preset"},
+            "thresholds": {"$ref": "#/$defs/thresholds"},
+            "actions": {"type": "object", "additionalProperties": {"enum": ["block", "review", "score_only"]}},
+            "source_thresholds": {
+              "type": "object",
+              "propertyNames": {"enum": ["image", "video_frame", "audio", "audio_asr", "prompt", "image_ocr", "video_ocr", "image_qr", "document_text", "document_link", "document_image", "document_ocr", "document_qr"]},
+              "additionalProperties": {"$ref": "#/$defs/thresholds", "minProperties": 1}
+            }
+          }
+        }
+      ]
+    },
+    "disable": {
+      "type": "array", "items": {"enum": ["audio", "hazards", "vision", "text", "audio_events", "ocr", "whisper", "file_safety", "malware", "links", "documents", "secrets", "impersonation", "client_crasher", "oversized_image", "flashing_epilepsy", "qr_code", "audio_jumpscare", "qr_text"]}
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "pattern": "\\S", "maxLength": 1000000},
+        "filename": {"type": "string"},
+        "mime_type": {"type": "string"},
+        "disable": {"$ref": "#/$defs/disable"}
+      }
+    },
+    "selection": {
+      "type": "object",
+      "properties": {
+        "policy": {"$ref": "#/$defs/policy"},
+        "thresholds": {"$ref": "#/$defs/thresholds"}
+      }
+    },
+    "downscale": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "max_image_side": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "max_image_bytes": {"type": "integer", "minimum": 1, "maximum": 16777216},
+        "image_format": {"enum": ["passthrough", "jpeg", "png", "webp"], "default": "passthrough"},
+        "image_quality": {"oneOf": [{"const": "passthrough"}, {"type": "integer", "minimum": 1, "maximum": 100}], "default": "passthrough"},
+        "video_format": {"enum": ["passthrough", "mp4", "webm", "mov", "mkv"], "default": "passthrough"},
+        "video_quality": {"oneOf": [{"const": "passthrough"}, {"type": "integer", "minimum": 1, "maximum": 100}], "default": "passthrough"},
+        "max_video_long_side": {"type": "integer", "minimum": 2, "maximum": 1920},
+        "max_video_short_side": {"type": "integer", "minimum": 2, "maximum": 1080},
+        "max_video_bytes": {"type": "integer", "minimum": 1, "maximum": 33554432},
+        "max_video_seconds": {"type": "integer", "minimum": 1, "maximum": 120},
+        "max_video_fps": {"type": "integer", "minimum": 1, "maximum": 60}
+      }
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "sampling": {"enum": ["fast", "balanced", "thorough"]},
+        "fps": {"type": "number", "exclusiveMinimum": 0},
+        "min_frames": {"type": "integer", "minimum": 1},
+        "max_frames": {"type": "integer", "minimum": 1},
+        "scene_threshold": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/probability"}]},
+        "return_flagged_frames": {"type": "boolean"},
+        "return_downscaled_media": {"type": "boolean"},
+        "downscale": {"$ref": "#/$defs/downscale"},
+        "return_downscaled_image": {"type": "boolean"},
+        "return_downscaled_video": {"type": "boolean"},
+        "max_flagged_frames": {"type": "integer", "minimum": 1, "maximum": 32},
+        "max_flagged_bytes": {"type": "integer", "minimum": 1, "maximum": 16777216},
+        "censor": {
+          "oneOf": [
+            {"type": "boolean"}, {"enum": ["language", "privacy", "all"]},
+            {"type": "array", "minItems": 1, "items": {"enum": ["profanity", "slur", "insult", "email", "phone", "address", "sexual", "threat", "self_harm_encouragement", "person", "date_of_birth", "ip_address", "government_id", "financial", "coordinates", "custom"]}}
+          ]
+        },
+        "censor_words": {"type": "array", "maxItems": 128, "items": {"type": "string", "pattern": "\\S", "maxLength": 256}},
+        "censor_patterns": {"type": "array", "maxItems": 16, "items": {"type": "string", "pattern": "\\S", "maxLength": 256}},
+        "censor_style": {"enum": ["mask", "redact", "label", "partial", "remove"]},
+        "censor_character": {"type": "string", "minLength": 1, "maxLength": 1},
+        "contact_rules": {"type": "array", "items": {"enum": ["email", "phone", "address"]}},
+        "rescan_censored": {"type": "boolean"}
+      }
+    },
+    "plan": {
+      "title": "POST /v1/plan",
+      "type": "object", "allOf": [{"$ref": "#/$defs/selection"}], "unevaluatedProperties": false,
+      "properties": {
+        "kind": {"enum": ["text", "file", "image", "animation", "video", "audio"]},
+        "has_audio": {"type": "boolean"}, "disable": {"$ref": "#/$defs/disable"}
+      }
+    },
+    "scan": {
+      "title": "POST /v1/scan",
+      "type": "object", "unevaluatedProperties": false,
+      "allOf": [{"$ref": "#/$defs/input"}, {"$ref": "#/$defs/selection"}, {"$ref": "#/$defs/options"}],
+      "properties": {"stop_on_flag": {"type": "boolean"}}
+    },
+    "batch": {
+      "title": "POST /v1/scan/batch",
+      "type": "object", "additionalProperties": false, "required": ["items"],
+      "properties": {
+        "policy": {"$ref": "#/$defs/policy"},
+        "items": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": {
+            "type": "object", "unevaluatedProperties": false,
+            "allOf": [{"$ref": "#/$defs/input"}, {"$ref": "#/$defs/selection"}]
+          }
+        }
+      }
+    },
+    "policies": {
+      "title": "POST /v1/scan/policies",
+      "type": "object", "unevaluatedProperties": false, "required": ["policies"],
+      "allOf": [{"$ref": "#/$defs/input"}, {"$ref": "#/$defs/options"}],
+      "properties": {
+        "policies": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/policy"}},
+        "stop_on_flag": {"const": false}
+      }
+    }
+  }
+}

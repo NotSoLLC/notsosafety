@@ -1,0 +1,2 @@
+# Keep source distributions and packaged licenses identical across checkouts.
+* text=auto eol=lf

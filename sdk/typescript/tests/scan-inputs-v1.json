@@ -1,0 +1,13 @@
+{
+  "items": [
+    {"text": "Buenos días. Olá, mundo! こんにちは 🌎", "policy": "strict"},
+    {"text": "A normal message.", "policy": {"name": "review", "source_thresholds": {"prompt": {"text/scam/phishing": 0}}, "actions": {"text/scam/phishing": "review"}}},
+    {"text": "A different message.", "thresholds": {"text/scam/phishing": 0}},
+    {"filename": "tone.wav", "mime_type": "audio/wav", "disable": ["audio_jumpscare"]},
+    {"filename": "slides.gif", "mime_type": "image/gif", "text": "An animation."},
+    {"filename": "notes.zip", "mime_type": "application/zip"},
+    {"filename": "photo.png", "mime_type": "image/png"},
+    {"filename": "unknown.bin", "mime_type": "application/octet-stream", "text": "A caption."}
+  ],
+  "policy": "standard"
+}

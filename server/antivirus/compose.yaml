@@ -1,0 +1,37 @@
+services:
+  definitions:
+    profiles: [updates]
+    build: .
+    command: ["freshclam", "--daemon", "--foreground=true"]
+    volumes:
+      - signatures:/var/lib/clamav
+  antivirus:
+    build: .
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+    volumes:
+      - signatures:/var/lib/clamav:ro
+      - socket:/run/clamav
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping=1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+  scanner:
+    image: notsosafety:cpu
+    pull_policy: never
+    command: ["--network", "offline", "--malware", "--cache-dir", "/models"]
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      - NOTSOSAFETY_API_KEY
+    depends_on:
+      antivirus:
+        condition: service_healthy
+    volumes:
+      - socket:/run/clamav:ro
+      - ${NSS_MODELS:-${HOME}/.cache/notsosafety}:/models:ro
+volumes:
+  signatures:
+  socket:

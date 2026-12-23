@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "bundles": {
+    "nano": {
+      "vision": "nano",
+      "text": "small",
+      "audio": "small"
+    },
+    "small": {
+      "vision": "small",
+      "text": "small",
+      "audio": "small"
+    },
+    "large": {
+      "vision": "large",
+      "text": "base",
+      "audio": "base"
+    }
+  },
+  "aliases": {
+    "text": {
+      "large": "base"
+    },
+    "audio": {
+      "large": "base"
+    }
+  },
+  "models": {
+    "vision-nano": {
+      "repo": "NotSoCompany/notsosafety-vision-nano",
+      "revision": "d9f4a1e203301afd8c2fec8b3614bf79280cd66a",
+      "precision": "int8",
+      "files": {
+        "onnx/notsosafety-vision-nano.json": {
+          "size": 6284,
+          "sha256": "737fba747f998547546dea94e04afecffd503bfafe9d2777a6447c181f5e2e0f"
+        },
+        "onnx/notsosafety-vision-nano.int8.onnx": {
+          "size": 5475394,
+          "sha256": "3abcf8e732ba70ea9685239079fecc72ea19e55989165fb888007e760c99d371"
+        },
+        "onnx/notsosafety-vision-nano.fp16.onnx": {
+          "size": 10200625,
+          "sha256": "f5e9e6a4cd312119396c9e0755edfcdef6d0a941b3506e8cbffc1981c4bcdeba"
+        }
+      }
+    },
+    "vision-small": {
+      "repo": "NotSoCompany/notsosafety-vision-small",
+      "revision": "001a9fefa40f47857cd2ee31e4cfefd6e9e313f7",
+      "precision": "int8",
+      "files": {
+        "onnx/notsosafety-vision-small.json": {
+          "size": 10814,
+          "sha256": "e908d0cf36444350f727e00bc409b77a18c20b924a91976579ef5d6891e5ef03"
+        },
+        "onnx/notsosafety-vision-small.int8.onnx": {
+          "size": 106741749,
+          "sha256": "38a81cf932ece71144779767c4da5e2c9c68951e06be984ce0f5734af8d602a7"
+        },
+        "onnx/notsosafety-vision-small.fp16.onnx": {
+          "size": 187167986,
+          "sha256": "e1b511d6caddcc04f9a91ef1d96827624904799d17c9f274a48410e943489bc8"
+        }
+      }
+    },
+    "vision-large": {
+      "repo": "NotSoCompany/notsosafety-vision-large",
+      "revision": "5f6281b8a7bd7fef1bbf2c232a2cfacf7f188372",
+      "precision": "int8",
+      "files": {
+        "onnx/notsosafety-vision-large.json": {
+          "size": 10812,
+          "sha256": "7dbcba5f6fe24698692c6bcd3a623486b8798a6f737d37c3bdb8d414fc1b96d5"
+        },
+        "onnx/notsosafety-vision-large.int8.onnx": {
+          "size": 467138836,
+          "sha256": "d5169f43e6fe89f39b873952a447e6544480ee7079019a531a553d7b32b13e84"
+        },
+        "onnx/notsosafety-vision-large.fp16.onnx": {
+          "size": 859218113,
+          "sha256": "585530884c556f4f126db07777dd2eb65dd3b54176648e06316baa073c6c7e58"
+        }
+      }
+    },
+    "text-small": {
+      "repo": "NotSoCompany/notsosafety-text-small",
+      "revision": "17bb1b283f7d96abe9a0a1518a5a144222f17bee",
+      "precision": "int8",
+      "files": {
+        "onnx/notsosafety-text-small.json": {
+          "size": 4769,
+          "sha256": "e03fe41ce3461311823c94deee3749bb96ff208c4a51b05aacbe9b73581a27bf"
+        },
+        "onnx/tokenizer.json": {
+          "size": 37445793,
+          "sha256": "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
+        },
+        "onnx/notsosafety-text-small.int8.onnx": {
+          "size": 437474152,
+          "sha256": "bae5d31d082ef5722e5dbe3035c3c410dfc14610a7b1b294cbdb39ae2aa67bc4"
+        },
+        "onnx/notsosafety-text-small.fp16.onnx": {
+          "size": 281830520,
+          "sha256": "309a55277200a2f89669c535c395aa98f194c50efba6acdacacb69fb8a638212"
+        }
+      }
+    },
+    "text-base": {
+      "repo": "NotSoCompany/notsosafety-text-base",
+      "revision": "66b3b2af743c1a792fc1991328b712ba2b80750c",
+      "precision": "int8",
+      "files": {
+        "onnx/notsosafety-text-base.json": {
+          "size": 4786,
+          "sha256": "1fc42f598e1026e3a263d0a7567412d4a80092d94e2789ac9bc1bfae4059f252"
+        },
+        "onnx/tokenizer.json": {
+          "size": 37445793,
+          "sha256": "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
+        },
+        "onnx/notsosafety-text-base.int8.onnx": {
+          "size": 901169644,
+          "sha256": "b844b45645970d1fd00aee4c58f8ea5673e8da58b1cebdf6fbe6de7b4fcd3388"
+        },
+        "onnx/notsosafety-text-base.fp16.onnx": {
+          "size": 614800850,
+          "sha256": "a557183caeaf4f543b91c4a2f194b0ef52cfb263a60afcfb8eb02679861690d9"
+        }
+      }
+    },
+    "audio-small": {
+      "repo": "NotSoCompany/notsosafety-audio-small",
+      "revision": "7a0d2297ca83eb7fdebc466a2c4500b256b2d1e1",
+      "precision": "fp32",
+      "files": {
+        "onnx/notsosafety-audio-small.json": {
+          "size": 4906,
+          "sha256": "4d3c82fd220d376518774dd8bf89ed9956e53b57ebcb0d2d4f13c5c32bd01e49"
+        },
+        "onnx/notsosafety-audio-small.fp32.onnx": {
+          "size": 14724583,
+          "sha256": "96c92dd220d32683154567e76e01e90dad2234dc227b85b6576b2615a9728cec"
+        },
+        "onnx/notsosafety-audio-small.fp16.onnx": {
+          "size": 7638102,
+          "sha256": "e929db2615f632697029d4ae0f20dbd3e72d2664a864770623bc75ebb39cf147"
+        }
+      }
+    },
+    "audio-base": {
+      "repo": "NotSoCompany/notsosafety-audio-base",
+      "revision": "494524e6926aa48a57ba6bc66ab063dae1df2163",
+      "precision": "fp32",
+      "files": {
+        "onnx/notsosafety-audio-base.json": {
+          "size": 4918,
+          "sha256": "95de233bc80c777661868784cd1fb1c0c5eaa1601ce3754a9e1d12d39fcfdf49"
+        },
+        "onnx/notsosafety-audio-base.fp32.onnx": {
+          "size": 344173344,
+          "sha256": "aff31dd374919775b505fdb3ad46210bfadcb24c4994e8e866b0a62bcb154093"
+        },
+        "onnx/notsosafety-audio-base.fp16.onnx": {
+          "size": 172471011,
+          "sha256": "36e3574f85eaca7fb8a3c982a90afd663977480d8a46daf0e4ea766a4df51f59"
+        }
+      }
+    }
+  }
+}

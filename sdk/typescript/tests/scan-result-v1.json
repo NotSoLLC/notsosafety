@@ -1,0 +1,141 @@
+{
+  "by_source": {},
+  "coverage": {
+    "audio_events": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "audio_jumpscare": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "censor": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "client_crasher": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "documents": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "file_safety": {
+      "reason": "not_selected",
+      "status": "disabled",
+      "verdict": "unscanned"
+    },
+    "flashing_epilepsy": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "fusion": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "impersonation": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "links": {
+      "errors": 0,
+      "lookups": 1,
+      "matches": 1,
+      "skipped": 0,
+      "status": "ran",
+      "unknown": 0
+    },
+    "malware": {
+      "reason": "not_selected",
+      "status": "disabled",
+      "verdict": "unscanned"
+    },
+    "ocr": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "oversized_image": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "qr_code": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "qr_text": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "secrets": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "text": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "vision": {
+      "reason": "not_selected",
+      "status": "disabled"
+    },
+    "whisper": {
+      "reason": "not_selected",
+      "status": "disabled"
+    }
+  },
+  "decision": "block",
+  "errors": [],
+  "flagged": [
+    {
+      "action": "block",
+      "label": "links/malicious",
+      "scope": "host",
+      "source": "prompt"
+    }
+  ],
+  "hazards": [],
+  "media": {
+    "kind": "text"
+  },
+  "schema_version": 1,
+  "scores_worst": {},
+  "settings": {
+    "artifacts": {},
+    "bundle": "small",
+    "bundle_version": 1,
+    "censor": [],
+    "checks": [
+      "links"
+    ],
+    "decoder": "cpu",
+    "device": "cpu",
+    "devices": {},
+    "local_files_only": true,
+    "models": {},
+    "network": "offline",
+    "policy": "standard",
+    "policy_preset": "standard",
+    "policy_revision": "sdk-1-30f4998756f74729",
+    "requested_device": "cpu",
+    "return_flagged_frames": false,
+    "sampling": "balanced",
+    "sampling_options": {
+      "fps": null,
+      "max_frames": null,
+      "min_frames": null,
+      "mode": "balanced"
+    },
+    "stop_on_flag": false,
+    "whisper": {
+      "device": "cpu",
+      "enabled": false,
+      "provider": "local",
+      "revision": "536b0662742c02347bc0e980a01041f333bce120",
+      "speech_gate": 0.4
+    }
+  },
+  "timings": {
+    "total_ms": 0
+  }
+}

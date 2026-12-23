@@ -1,0 +1,30 @@
+{
+  "name": "notsosafety",
+  "version": "0.1.0-alpha.7",
+  "description": "Node.js client for the self-hosted NotSoSafety scanner",
+  "license": "Apache-2.0",
+  "homepage": "https://notsosafety.com/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NotSoLLC/notsosafety.git",
+    "directory": "sdk/typescript"
+  },
+  "bugs": "https://github.com/NotSoLLC/notsosafety/issues",
+  "engines": { "node": ">=20.3" },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist", "NOTICE"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/client.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.3"
+  }
+}

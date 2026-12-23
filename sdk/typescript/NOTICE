@@ -1,0 +1,6 @@
+NotSoSafety SDK
+Copyright 2026 NotSoCompany (https://notsosafety.com)
+
+The SDK source and client packages do not contain model weights. Separately
+downloaded models and third-party dependencies have their own licenses
+and attribution notices. See the model cards and dependency distributions.

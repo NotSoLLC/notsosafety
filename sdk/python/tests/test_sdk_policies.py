@@ -1,0 +1,231 @@
+"""Reproduce boundary decisions and shared frame limits without weights or network."""
+
+from __future__ import annotations
+
+import io
+import itertools
+import math
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from notsosafety import Checks, Policy, Scanner
+from notsosafety.omni.artifacts import resolve_sizes
+from notsosafety.omni.media import Frame, MediaResult
+from notsosafety.omni.rules import PRESETS, SOURCES, Observation, Rules
+
+GORE = "vision/violence/gore"
+PHISH = "text/scam/phishing"
+PHOTO = "vision/medium/photo"
+
+
+@pytest.mark.parametrize(
+    "vision,text,audio",
+    list(
+        itertools.product(
+            ("nano", "small", "large"), ("small", "base"), ("small", "base")
+        )
+    ),
+)
+def test_every_preset_source_and_threshold(vision, text, audio):
+    sizes = resolve_sizes(vision=vision, text=text, audio_events=audio)
+    policies = [Rules(p, sizes=sizes) for p in PRESETS]
+    plans = [p.describe_thresholds() for p in policies]
+    for source, family in SOURCES.items():
+        assert (
+            plans[0][source].keys()
+            == plans[1][source].keys()
+            == plans[2][source].keys()
+        )
+        for label in plans[0][source]:
+            for style in policies[0].styles if family == "vision" else (None,):
+                cuts = [
+                    p[source][label][style] if style else p[source][label]
+                    for p in plans
+                ]
+                assert 1 >= cuts[0] >= cuts[1] >= cuts[2] >= 0
+                for policy, cut in zip(policies, cuts, strict=True):
+                    assert policy.action(label) == policies[0].action(label)
+                    assert policy._cut(label, source, style)[:2] == (cut, "preset")
+                    # Exercise both sides of the exact boundary. The four guarded
+                    # explicit categories have separate evidence requirements.
+                    if label in {
+                        "vision/sexual/extreme_fetish",
+                        "vision/sexual/act",
+                        "vision/nudity/breasts",
+                        "vision/animal/sex_act",
+                    }:
+                        continue
+                    scores = dict.fromkeys(
+                        (k for k in policy.table if k.startswith(family + "/")), 0.0
+                    )
+                    if style:
+                        scores[PHOTO] = float(style == "photo")
+                        if style not in ("photo", "drawn"):
+                            scores["vision/medium/" + style] = 0.75
+                    for value, expected in [
+                        (cut, True),
+                        (math.nextafter(cut, -math.inf), False),
+                    ]:
+                        if value < 0:
+                            continue
+                        scores[label] = value
+                        hits = list(
+                            policy.evaluate([Observation(source, scores)], scores)
+                        )
+                        assert (label in {h["label"] for h in hits}) is expected
+
+
+def test_source_style_fallback_and_override_isolation():
+    policy = Policy(
+        "gallery",
+        thresholds={GORE: {"drawn": 0.7, "photo": 0.3}},
+        source_thresholds={
+            "image": {GORE: {"drawing": 0.25}},
+            "image_ocr": {PHISH: 0.8},
+        },
+    )
+    startup = {GORE: {"photo": 0.5}}
+    request = {GORE: {"doodle": 0.1}}
+    rules = Rules(policy, client=startup, request=request)
+    startup[GORE]["photo"] = request[GORE]["doodle"] = 0.99
+    truth = [
+        ("photo", 0.5, "client"),
+        ("drawing", 0.25, "source"),
+        ("doodle", 0.1, "request"),
+        ("drawn", 0.7, "policy"),
+    ]
+
+    def replay(case):
+        style, cut, origin = case
+        values = dict.fromkeys(
+            (key for key in rules.table if key.startswith("vision/")), 0.0
+        )
+        values[GORE] = cut
+        if style == "drawn":
+            values["vision/medium/drawing"] = values["vision/medium/doodle"] = 0.7
+        else:
+            values["vision/medium/" + style] = 0.5
+        (hit,) = rules.evaluate([Observation("image", values)], values)
+        assert (hit["threshold"], hit["threshold_origin"], hit["style"]) == (
+            cut,
+            origin,
+            style,
+        )
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(replay, truth * 8))
+    assert rules.describe_thresholds()["image_ocr"][PHISH] == 0.8
+    assert rules.describe_thresholds()["prompt"][PHISH] != 0.8
+    assert Rules(policy).revision != rules.revision
+    assert (
+        Rules(
+            Policy(
+                "gallery",
+                thresholds={GORE: {"photo": 0.3, "drawn": 0.7}},
+                source_thresholds={
+                    "image_ocr": {PHISH: 0.8},
+                    "image": {GORE: {"drawing": 0.25}},
+                },
+            )
+        ).revision
+        == Rules(policy).revision
+    )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("limiter", ["count", "bytes", "too_small", "failed"])
+def test_policy_comparisons_share_bounded_png_output(monkeypatch, reverse, limiter):
+    image = pytest.importorskip("PIL.Image")
+    samples = [image.new("RGB", (8, 8), color) for color in ("blue", "yellow")]
+    output = io.BytesIO()
+    samples[0].save(output, format="PNG")
+    available = len(output.getvalue())
+    calls = []
+    save = image.Image.save
+
+    def traced(self, *args, **kwargs):
+        calls.append(self)
+        if limiter == "failed" and self is samples[0]:
+            raise OSError("Private path")
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(image.Image, "save", traced)
+    frames = tuple(Frame(i, i / 2, img) for i, img in enumerate(samples))
+    rules = [
+        Policy("late", thresholds={GORE: {"photo": 1.0, "drawn": 0.5}}),
+        Policy("early", thresholds={GORE: {"photo": 0.5, "drawn": 1.0}}),
+        Policy("both", thresholds={GORE: 0.5}),
+    ]
+    if reverse:
+        rules.reverse()
+    with Scanner(checks=Checks.only("vision"), local_files_only=True) as scanner:
+        monkeypatch.setattr(
+            scanner.media,
+            "read",
+            lambda *a, **kw: MediaResult("video", frames, coverage={"vision": "ran"}),
+        )
+
+        def score(images):
+            row = Rules("standard").table
+            template = dict.fromkeys((k for k in row if k.startswith("vision/")), 0.0)
+            return [
+                {**template, PHOTO: float(im is samples[0]), GORE: 0.75}
+                for im in images
+            ]
+
+        monkeypatch.setattr(scanner.models, "vision_batch", score)
+        results = scanner.scan_policies(
+            b"1234ftypisom",
+            policies=rules,
+            return_flagged_frames=True,
+            max_flagged_frames=1 if limiter == "count" else 4,
+            max_flagged_bytes={"bytes": available, "too_small": available - 1}.get(
+                limiter, 2048
+            ),
+        )
+    assert all(r.decision == "block" for r in results.values())
+    assert results["both"].frame_summary.matched == 2
+    assert results["both"].frame_summary.truncated
+    if limiter == "failed":
+        assert len(calls) == 2 and not results["late"].errors
+        assert results["early"].errors[0].reason == "png_encoding_failed"
+        assert results["both"].flagged_frames[0].flagged_indices == [1]
+        return
+    assert len(calls) == 1 and not results["late"].flagged_frames
+    if limiter == "too_small":
+        assert all(not r.flagged_frames for r in results.values())
+        return
+    first = results["early"].flagged_frames[0]
+    shared = results["both"].flagged_frames[0]
+    assert first.frame == shared.frame == 0 and first.buffer is shared.buffer
+    first.scores.clear()
+    first.by_source["video_frame"].clear()
+    assert shared.scores[GORE] == shared.by_source["video_frame"][GORE] == 0.75
+
+
+def test_named_policy_examples(request):
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    examples = root / "examples/policies.json"
+    if root.parts[-2:] != ("sdk", "python"):
+        examples = request.getfixturevalue("policy_examples_path")
+    recipes = json.loads(examples.read_text(encoding="utf-8"))
+    policies = [Rules(Policy(name, **opts)) for name, opts in recipes.items()]
+    assert [p.name for p in policies] == ["avatars", "gallery"]
+    for photo, value, actions in [
+        (1, 0.72, ["block", "clear"]),
+        (0, 0.72, ["clear", "clear"]),
+        (0, 0.91, ["block", "review"]),
+        (1, 0.55, ["block", "clear"]),
+        (0, 0.88, ["block", "clear"]),
+        (0, 0.90, ["block", "review"]),
+    ]:
+        scores = {PHOTO: photo, GORE: value}
+        hits = [
+            list(policy.evaluate([Observation("image", scores)], scores))
+            for policy in policies
+        ]
+        assert [row[0]["action"] if row else "clear" for row in hits] == actions

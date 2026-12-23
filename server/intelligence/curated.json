@@ -1,0 +1,7 @@
+{
+  "indicators": [
+    {"url": "https://notsosafety.test/check/phishing", "verdict": "phishing"},
+    {"url": "https://notsosafety.test/check/scam", "verdict": "scam"}
+  ],
+  "remove_hosts": []
+}

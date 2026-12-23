@@ -1,0 +1,69 @@
+x-runtime: &runtime
+  image: notsosafety:intelligence
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=32m
+
+services:
+  keygen:
+    <<: *runtime
+    profiles: [setup]
+    restart: "no"
+    network_mode: none
+    volumes:
+      - keys:/keys
+    command: [keygen, --private-key, /keys/signing.key]
+
+  publisher:
+    <<: *runtime
+    profiles: [publish]
+    volumes:
+      - keys:/keys:ro
+      - catalog:/catalog
+      - ./curated.json:/input/curated.json:ro
+    command: [publish, --network, connected, --phishdestroy, --interval, "900",
+              --private-key, /keys/signing.key, --curated, /input/curated.json,
+              --output, /catalog]
+
+  distribution:
+    <<: *runtime
+    profiles: [publish]
+    ports: ["127.0.0.1:8090:8090"]
+    volumes:
+      - catalog:/catalog:ro
+    command: [serve, --host, "0.0.0.0", --directory, /catalog, --public-key, "${NSS_INTEL_PIN:-unconfigured}"]
+    healthcheck:
+      test: ["CMD", "python", "-I", "-B", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/ready',timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 3s
+
+  installer:
+    <<: *runtime
+    profiles: [publish]
+    network_mode: none
+    volumes:
+      - catalog:/catalog:ro
+      - database:/database
+    depends_on:
+      distribution:
+        condition: service_healthy
+    command: [sync, --network, offline, --interval, "300", --directory, /catalog,
+              --public-key, "${NSS_INTEL_PIN:-unconfigured}", --reputation-db, /database/reputation.sqlite3]
+    healthcheck:
+      test: ["CMD", "notsosafety", "intelligence", "verify", "--public-key", "${NSS_INTEL_PIN:-unconfigured}", "--reputation-db", "/database/reputation.sqlite3"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 3s
+volumes:
+  keys:
+  catalog:
+  database:

@@ -1,0 +1,101 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+readme = "PYPI.md"
+license-files = ["LICENSE", "NOTICE"]
+name = "notsosafety"
+version = "0.1.0a14"
+authors = [{ name = "NotSoCompany" }]
+description = "Scan text, images, video, audio and attachments locally or through a self-hosted API"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3 :: Only",
+]
+dependencies = ["httpx>=0.27,<1", "anyio>=4.5.2,<5", "idna>=3.7,<4"]
+
+[project.urls]
+Homepage = "https://notsosafety.com"
+Documentation = "https://notsosafety.com/docs"
+Models = "https://huggingface.co/NotSoCompany"
+
+[project.optional-dependencies]
+vision = ["numpy>=1.24", "Pillow>=10", "onnxruntime>=1.20"]
+video = ["numpy>=1.24", "Pillow>=10"]
+text = ["regex>=2024.11.6", "numpy>=1.24", "onnxruntime>=1.20", "tokenizers==0.23.3"]
+audio = ["numpy>=1.24", "onnxruntime>=1.20"]
+ocr = ["numpy>=1.24", "Pillow>=10", "onnxruntime>=1.20", "rapidocr==3.10.1", "tokenizers==0.23.3"]
+# Keep QR decoding installable from prebuilt wheels on CPython 3.10.
+hazards = ["numpy>=1.24", "Pillow>=10", "zxing-cpp>=2.2,<3.2; python_version < '3.11'", "zxing-cpp>=2.2; python_version >= '3.11'"]
+files = ["pypdf>=6.7"]
+# The local socket adapter needs no extra dependencies. Signed feed imports use cryptography.
+malware = []
+links = ["cryptography>=43"]
+server = ["fastapi>=0.116", "starlette>=0.47.2", "python-multipart>=0.0.20", "uvicorn>=0.30"]
+whisper = ["faster-whisper>=1.1"]
+standard = [
+    "numpy>=1.24",
+    "Pillow>=10",
+    "onnxruntime>=1.20",
+    "tokenizers==0.23.3",
+    "rapidocr==3.10.1",
+    "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
+    "zxing-cpp>=2.2; python_version >= '3.11'",
+    "pypdf>=6.7",
+    "regex>=2024.11.6",
+]
+
+cuda = [
+    "numpy>=1.24",
+    "Pillow>=10",
+    "onnxruntime-gpu[cuda,cudnn]>=1.23",
+    "tokenizers==0.23.3",
+    "rapidocr==3.10.1",
+    "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
+    "zxing-cpp>=2.2; python_version >= '3.11'",
+    "pypdf>=6.7",
+    "regex>=2024.11.6",
+]
+directml = [
+    "numpy>=1.24",
+    "Pillow>=10",
+    "onnxruntime-directml>=1.20",
+    "tokenizers==0.23.3",
+    "rapidocr==3.10.1",
+    "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
+    "zxing-cpp>=2.2; python_version >= '3.11'",
+    "pypdf>=6.7",
+    "regex>=2024.11.6",
+]
+coreml = [
+    "onnx>=1.20",
+    "numpy>=1.24",
+    "Pillow>=10",
+    "onnxruntime>=1.32",
+    "tokenizers==0.23.3",
+    "rapidocr==3.10.1",
+    "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
+    "zxing-cpp>=2.2; python_version >= '3.11'",
+    "pypdf>=6.7",
+    "regex>=2024.11.6",
+]
+
+[project.scripts]
+notsosafety-server = "notsosafety.omni.server:main"
+notsosafety = "notsosafety.omni.cli:main"
+
+[tool.hatch.build]
+only-include = [
+    "notsosafety/__init__.py",
+    "notsosafety/audio_dsp.py",
+    "notsosafety/censor_rules.py",
+    "notsosafety/contact_rules.py",
+    "notsosafety/text_censor.py",
+    "notsosafety/ocr.py",
+    "notsosafety/video.py",
+    "notsosafety/omni",
+]
+exclude = ["/notsosafety/omni/*", "!/notsosafety/omni/*.py", "!/notsosafety/omni/*.json"]

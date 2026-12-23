@@ -1,0 +1,15 @@
+{
+  "avatars": {
+    "preset": "strict",
+    "thresholds": {
+      "vision/violence/gore": {"photo": 0.55, "drawn": 0.88},
+      "text/scam/phishing": 0.40
+    },
+    "actions": {"vision/violence/gore": "block"}
+  },
+  "gallery": {
+    "preset": "relaxed",
+    "thresholds": {"vision/violence/gore": 0.90},
+    "actions": {"vision/violence/gore": "review"}
+  }
+}
