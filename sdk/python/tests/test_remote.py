@@ -323,7 +323,7 @@ def test_bad_requests_and_malformed_response():
             client.scan(b"")
 
 
-def test_async_cancellation_and_timeout_are_isolated():
+def test_async_cancellation_is_isolated_from_concurrent_upload():
     async def run():
         started = asyncio.Event()
 
@@ -333,23 +333,37 @@ def test_async_cancellation_and_timeout_are_isolated():
                 assert files == {"file": b"selected"} and metadata["filename"] == "clip.mp4"
             elif json.loads(request.content)["text"] == "wait":
                 started.set()
-                await asyncio.sleep(5)
+                await asyncio.Event().wait()
             return httpx.Response(200, json=result())
 
-        async with AsyncScanner.remote(
-            base_url=URL, timeout=0.2, transport=httpx.MockTransport(serve)
-        ) as client:
+        # Use the normal deadline so a slow upload cannot win a race with cancellation.
+        async with AsyncScanner.remote(base_url=URL, transport=httpx.MockTransport(serve)) as client:
             task = asyncio.create_task(client.scan(text="wait"))
-            await asyncio.wait_for(started.wait(), timeout=1)
+            await asyncio.wait_for(started.wait(), timeout=5)
             other = await client.scan(memoryview(b"XselectedX")[1:-1], filename=r"C:\private\clip.mp4")
             assert other.decision == "clear"
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task
-            with pytest.raises(RemoteError, match="timed out"):
-                await client.scan(text="wait")
             assert (await client.scan(text="alive")).decision == "clear"
         await client.close()
+
+    asyncio.run(run())
+
+
+def test_async_timeout_allows_reuse():
+    async def serve(request):
+        if json.loads(request.content)["text"] == "wait":
+            await asyncio.Event().wait()
+        return httpx.Response(200, json=result())
+
+    async def run():
+        async with AsyncScanner.remote(
+            base_url=URL, timeout=1, transport=httpx.MockTransport(serve)
+        ) as client:
+            with pytest.raises(RemoteError, match="timed out"):
+                await asyncio.wait_for(client.scan(text="wait"), timeout=5)
+            assert (await client.scan(text="alive")).decision == "clear"
 
     asyncio.run(run())
 
