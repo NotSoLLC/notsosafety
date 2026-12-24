@@ -2,6 +2,14 @@
 
 The [Python SDK](../sdk/python/README.md) scans locally by default. The scanner can download missing model files from pinned Hugging Face revisions. It runs inference on your machine. No threat service, feed subscription or antivirus daemon is enabled by installing the package.
 
+## Python and untrusted uploads
+
+**Use Python 3.11 or newer with an up-to-date Pillow 13 or newer on the machine that decodes untrusted media.** This includes images, animations, video and documents containing images. Keep FFmpeg and ffprobe patched separately. Run the scanner as an unprivileged user with limits on memory, CPU and temporary storage. Give it access only to the files and network services it needs.
+
+Python 3.10 remains available for the HTTP client and trusted local inputs. It cannot install [Pillow 13](https://pypi.org/project/pillow/13.0.0/). Pillow 12.3.0 has known issues in [GIF parsing](https://osv.dev/vulnerability/GHSA-74r2-7ff9-mjj2) and [APNG decoding](https://osv.dev/vulnerability/GHSA-5xm2-6676-qcp9). The SDK's size and time limits cannot replace decoder updates. To keep a Python 3.10 application, send uploads over authenticated HTTPS to a [self-hosted server](../server/README.md) running a newer Python.
+
+On Python 3.10, some model dependencies also install [filelock 4.1.0](https://pypi.org/pypi/filelock/4.1.0/json), which has [known locking issues](https://osv.dev/vulnerability/GHSA-2g95-wg33-c5x2). Keep model caches private to the scanner account. On newer Python versions, update filelock to at least 4.3.0 if installed. Pillow 13.0.0 has a separate [ImageMath advisory](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9). The SDK does not use those operations. Review any custom image processing and keep your deployment's dependency lock up to date.
+
 ## Network modes
 
 | Python or CLI setting | Behavior |

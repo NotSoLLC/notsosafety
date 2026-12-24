@@ -1,5 +1,15 @@
 # NotSoSafety SDK release notes
 
+## Python 0.1.0rc1 and Node.js 0.1.0-rc.1
+
+The first release candidate is pending publication to PyPI and npm. Follow the [local build instructions](README.md#build-the-packages-from-source) to evaluate the packages together.
+
+- Both HTTP clients use the [version 1 API](server/README.md#http-contract). Check the [compatibility guide](docs/compatibility.md) and inspect `plan()` for server capabilities before requesting optional output.
+- RC1 raises minimum dependency versions. Use Python 3.11 or newer for [untrusted uploads](docs/security.md#python-and-untrusted-uploads). Python 3.10 remains available for the HTTP client and trusted local inputs.
+- TypeScript now rejects `stopOnFlag: true` in `scanPolicies()` because comparisons require complete scoring. Omit the option on comparisons. Explicit values require a server with overrides enabled, even for `false`. Single scans still accept `true` when overrides are enabled.
+- CPU remains the default for local scans and the server. Treat Core ML, CUDA and DirectML as experimental. Forced CUDA has changed decisions compared with CPU. See the [runtime support matrix](README.md#rc1-support-matrix) and [device benchmarks](docs/python-device-benchmarks.md).
+- When upgrading from an earlier preview, compare decisions and coverage on representative inputs, especially near custom thresholds. Review the [changes to standard checks and custom callbacks](#before-upgrading).
+
 ## Python 0.1.0a15
 
 - Fixed video resizing with FFmpeg 9. The encoder preserves frame timing with the option supported by the installed FFmpeg build.

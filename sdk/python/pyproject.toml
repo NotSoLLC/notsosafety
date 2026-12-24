@@ -6,80 +6,109 @@ build-backend = "hatchling.build"
 readme = "PYPI.md"
 license-files = ["LICENSE", "NOTICE"]
 name = "notsosafety"
-version = "0.1.0a15"
+version = "0.1.0rc1"
 authors = [{ name = "NotSoCompany" }]
 description = "Scan text, images, video, audio and attachments locally or through a self-hosted API"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3 :: Only",
 ]
-dependencies = ["httpx>=0.27,<1", "anyio>=4.5.2,<5", "idna>=3.7,<4"]
+dependencies = ["httpx>=0.27,<1", "anyio>=4.14.2,<5", "idna>=3.18,<4"]
 
 [project.urls]
 Homepage = "https://notsosafety.com"
 Documentation = "https://notsosafety.com/docs"
+Source = "https://github.com/NotSoLLC/notsosafety"
+Issues = "https://github.com/NotSoLLC/notsosafety/issues"
 Models = "https://huggingface.co/NotSoCompany"
 
 [project.optional-dependencies]
-vision = ["numpy>=1.24", "Pillow>=10", "onnxruntime>=1.20"]
-video = ["numpy>=1.24", "Pillow>=10"]
+# Python 3.10 is for trusted local media only. See docs/security.md.
+vision = [
+    "numpy>=1.24",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
+    "onnxruntime>=1.20",
+]
+video = [
+    "numpy>=1.24",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
+]
 text = ["regex>=2024.11.6", "numpy>=1.24", "onnxruntime>=1.20", "tokenizers==0.23.3"]
 audio = ["numpy>=1.24", "onnxruntime>=1.20"]
-ocr = ["numpy>=1.24", "Pillow>=10", "onnxruntime>=1.20", "rapidocr==3.10.1", "tokenizers==0.23.3"]
+ocr = [
+    "numpy>=1.24",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
+    "onnxruntime>=1.20",
+    "rapidocr==3.10.1",
+    "tokenizers==0.23.3",
+]
 # Keep QR decoding installable from prebuilt wheels on CPython 3.10.
-hazards = ["numpy>=1.24", "Pillow>=10", "zxing-cpp>=2.2,<3.2; python_version < '3.11'", "zxing-cpp>=2.2; python_version >= '3.11'"]
-files = ["pypdf>=6.7"]
+hazards = [
+    "numpy>=1.24",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
+    "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
+    "zxing-cpp>=2.2; python_version >= '3.11'",
+]
+files = ["pypdf>=7.2.0"]
 # The local socket adapter needs no extra dependencies. Signed feed imports use cryptography.
 malware = []
-links = ["cryptography>=43"]
-server = ["fastapi>=0.116", "starlette>=0.47.2", "python-multipart>=0.0.20", "uvicorn>=0.30"]
+links = ["cryptography>=50.0.0"]
+server = ["fastapi>=0.116", "starlette>=1.3.1", "python-multipart>=0.0.31", "uvicorn>=0.30"]
 whisper = ["faster-whisper>=1.1"]
 standard = [
     "numpy>=1.24",
-    "Pillow>=10",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
     "onnxruntime>=1.20",
     "tokenizers==0.23.3",
     "rapidocr==3.10.1",
     "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
     "zxing-cpp>=2.2; python_version >= '3.11'",
-    "pypdf>=6.7",
+    "pypdf>=7.2.0",
     "regex>=2024.11.6",
 ]
 
 cuda = [
     "numpy>=1.24",
-    "Pillow>=10",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
     "onnxruntime-gpu[cuda,cudnn]>=1.23",
     "tokenizers==0.23.3",
     "rapidocr==3.10.1",
     "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
     "zxing-cpp>=2.2; python_version >= '3.11'",
-    "pypdf>=6.7",
+    "pypdf>=7.2.0",
     "regex>=2024.11.6",
 ]
 directml = [
     "numpy>=1.24",
-    "Pillow>=10",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
     "onnxruntime-directml>=1.20",
     "tokenizers==0.23.3",
     "rapidocr==3.10.1",
     "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
     "zxing-cpp>=2.2; python_version >= '3.11'",
-    "pypdf>=6.7",
+    "pypdf>=7.2.0",
     "regex>=2024.11.6",
 ]
 coreml = [
-    "onnx>=1.20",
+    "onnx>=1.22.0",
     "numpy>=1.24",
-    "Pillow>=10",
+    "Pillow>=12.3.0; python_version < '3.11'",
+    "Pillow>=13.0.0; python_version >= '3.11'",
     "onnxruntime>=1.32",
     "tokenizers==0.23.3",
     "rapidocr==3.10.1",
     "zxing-cpp>=2.2,<3.2; python_version < '3.11'",
     "zxing-cpp>=2.2; python_version >= '3.11'",
-    "pypdf>=6.7",
+    "pypdf>=7.2.0",
     "regex>=2024.11.6",
 ]
 

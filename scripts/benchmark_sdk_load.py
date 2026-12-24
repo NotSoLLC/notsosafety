@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 import weakref
+from collections import Counter
 from concurrent.futures import CancelledError
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -54,6 +55,70 @@ def summary(values):
         "p99_ms": round(sorted(values)[math.ceil(len(values) * 0.99) - 1], 2),
         "max_ms": round(max(values), 2),
     }
+
+
+class Timings:
+    """Keep a latency histogram instead of retaining millions of request objects."""
+
+    def __init__(self):
+        self.bins = Counter()
+        self.maximum = 0
+        self.count = 0
+
+    def add(self, ms):
+        self.maximum = max(self.maximum, ms)
+        self.count += 1
+        # Use 10 microsecond bins below one second and millisecond bins above.
+        self.bins[round(ms, 2) if ms < 1000 else round(ms)] += 1
+
+    def summary(self):
+        if not self.count:
+            raise ValueError("Expected at least one timing sample")
+        ordered = sorted(self.bins.items())
+
+        def rank(k):
+            for value, count in ordered:
+                k -= count
+                if k <= 0:
+                    # A rounded bin can sit just above the exact maximum.
+                    return min(value, round(self.maximum, 2))
+            raise AssertionError("Missing timing sample")
+
+        n = self.count
+        return {
+            "median_ms": round((rank((n + 1) // 2) + rank(n // 2 + 1)) / 2, 2),
+            "p95_ms": rank(math.ceil(n * 0.95)),
+            "p99_ms": rank(math.ceil(n * 0.99)),
+            "max_ms": round(self.maximum, 2),
+        }
+
+
+class Traffic:
+    def __init__(self):
+        self.latency = Timings()
+        self.queue = Timings()
+        self.changed = self.errors = self.overlap = self.media_bytes = 0
+
+    def __len__(self):
+        return self.latency.count
+
+    def record(self, latency, queue, changed, errors, overlap, media_bytes):
+        self.latency.add(latency)
+        self.queue.add(queue)
+        self.changed += changed
+        self.errors += errors
+        self.overlap += overlap
+        self.media_bytes += media_bytes
+
+    def stats(self, elapsed):
+        return {
+            "completed": len(self),
+            "per_second_including_drain": round(len(self) / elapsed, 2),
+            "latency": self.latency.summary(),
+            "queue": self.queue.summary(),
+            "changed": self.changed,
+            "errors": self.errors,
+        }
 
 
 def high_water_mib():
@@ -522,7 +587,7 @@ async def sustained(args, scanner, client, messages, expected, scratch):
         raise ValueError("Expected distinguishable media references")
     initial = sessions(scanner)
     collector = scanner._collector
-    uploads, prompts, delays = [], [], []
+    uploads, prompts, delays = Traffic(), Traffic(), Timings()
     count = args.upload_workers + args.prompt_workers
     cold_fds = descriptors()
     # Native libraries can initialize persistent platform caches asynchronously.
@@ -544,7 +609,7 @@ async def sustained(args, scanner, client, messages, expected, scratch):
             while True:
                 tick = time.monotonic()
                 await asyncio.sleep(0.01)
-                delays.append(1000 * max(0, time.monotonic() - tick - 0.01))
+                delays.add(1000 * max(0, time.monotonic() - tick - 0.01))
                 with collector.condition:
                     peak_bytes = max(peak_bytes, collector.pending_bytes)
                     peak_items = max(peak_items, collector.pending_items)
@@ -561,6 +626,12 @@ async def sustained(args, scanner, client, messages, expected, scratch):
                             "descriptors": descriptors(),
                         }
                     )
+                    if args.progress:
+                        print(json.dumps({
+                            **checkpoints[-1],
+                            "errors": uploads.errors + prompts.errors,
+                            "changed": uploads.changed + prompts.changed,
+                        }), flush=True)
                     checkpoint += 10
 
         async def worker(index):
@@ -576,15 +647,13 @@ async def sustained(args, scanner, client, messages, expected, scratch):
                     msg = messages[k]
                     result = await remote.scan(text=msg.text, thresholds=msg.thresholds)
                     baseline = expected[k]
-                rows.append(
-                    (
-                        (time.monotonic() - began) * 1000,
-                        result.timings.queue_ms,
-                        stabilize(result) != baseline,
-                        bool(result.errors),
-                        collector.pending_bytes >= min(sizes),
-                        len(movie) if is_media else 0,
-                    )
+                rows.record(
+                    (time.monotonic() - began) * 1000,
+                    result.timings.queue_ms,
+                    stabilize(result) != baseline,
+                    bool(result.errors),
+                    collector.pending_bytes >= min(sizes),
+                    len(movie) if is_media else 0,
                 )
                 index += 1
 
@@ -629,6 +698,8 @@ async def sustained(args, scanner, client, messages, expected, scratch):
                     "descriptors": descriptors(),
                 }
             )
+            if args.progress:
+                print(json.dumps({"completed_wave": waves[-1]}), flush=True)
         after = rss_mib()
         current = sessions(scanner)
         unchanged = initial.keys() == current.keys() and all(
@@ -649,16 +720,6 @@ async def sustained(args, scanner, client, messages, expected, scratch):
     gc.collect()
     final_fds = descriptors()
 
-    def stats(rows):
-        return {
-            "completed": len(rows),
-            "per_second_including_drain": round(len(rows) / elapsed, 2),
-            "latency": summary([x[0] for x in rows]),
-            "queue": summary([x[1] for x in rows]),
-            "changed": sum(x[2] for x in rows),
-            "errors": sum(x[3] for x in rows),
-        }
-
     gates = {
         "admission_recovered": all(
             event["worker_cancelled"]
@@ -674,9 +735,9 @@ async def sustained(args, scanner, client, messages, expected, scratch):
         ),
         "http_recovery": all(wave["overload"]["passed"] for wave in waves),
         "concurrent_media": overlapping >= 2,
-        "prompts_during_media": any(x[4] for x in prompts),
+        "prompts_during_media": prompts.overlap > 0,
         "placement": all(placed(routes, args.device) for routes in placements),
-        "parity": not any(x[2] or x[3] for x in uploads + prompts),
+        "parity": not (uploads.changed or uploads.errors or prompts.changed or prompts.errors),
         "final_replay": stabilize(final) == stabilize(reference),
         "sessions_reused": unchanged and len(initial) == 6,
         "transport_released": remote._client.is_closed and not remote._pending,
@@ -701,14 +762,14 @@ async def sustained(args, scanner, client, messages, expected, scratch):
         "upload_bytes": sizes,
         "upload_sha256": [hashlib.sha256(row[0]).hexdigest() for row in samples],
         "placement": placements,
-        "total_media_bytes": sum(x[5] for x in uploads),
-        "uploads": stats(uploads),
-        "prompts": stats(prompts),
-        "prompts_while_media_admitted": sum(x[4] for x in prompts),
+        "total_media_bytes": uploads.media_bytes,
+        "uploads": uploads.stats(elapsed),
+        "prompts": prompts.stats(elapsed),
+        "prompts_while_media_admitted": prompts.overlap,
         "sampled_peak_pending_bytes": peak_bytes,
         "sampled_peak_pending_items": peak_items,
         "sampled_peak_active_uploads": overlapping,
-        "event_loop_delay": summary(delays),
+        "event_loop_delay": delays.summary(),
         "sessions": sorted(initial),
         "rss_mib": {"before": before, "after": after, "closed": rss_mib(), "peak": high_water_mib()},
         "waves": waves,
@@ -943,6 +1004,9 @@ def main():
         help="Allow lazy platform caches to initialize before measuring open files",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--progress", action="store_true", help="Print aggregate HTTP checkpoints to stdout as JSON lines"
+    )
     args = parser.parse_args()
     if not 1 <= args.requests <= 10000 or any(not 1 <= c <= 127 for c in args.concurrency):
         parser.error("Use 1 to 10,000 requests and concurrency from 1 to 127")
@@ -950,15 +1014,17 @@ def main():
         parser.error("Choose a duration up to 600 seconds and at most two frames per second")
     if not 0 <= args.settle_seconds <= 60:
         parser.error("Use 0 to 60 settling seconds")
+    if args.progress and (not args.soak_seconds or not args.output):
+        parser.error("Use --progress with --soak-seconds and --output")
     if args.soak_seconds and (
-        not 1 <= args.soak_seconds <= 3600
+        not 1 <= args.soak_seconds <= 86400
         or not 24 <= args.seconds <= 120
         or args.frames > args.seconds
         or not 2 <= args.upload_workers <= 4
         or not 1 <= args.prompt_workers <= 16
     ):
         parser.error(
-            "Use 1 to 3600 soak seconds, 24 to 120 seconds per clip, up to one frame per second, "
+            "Use 1 to 86400 soak seconds, 24 to 120 seconds per clip, up to one frame per second, "
             "2 to 4 upload workers and 1 to 16 prompt workers"
         )
     if not 1 <= args.waves <= max(1, min(60, args.soak_seconds)):

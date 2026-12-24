@@ -56,7 +56,10 @@ export interface ScanOptions extends Omit<ScanInput, 'value'>, FrameOptions {
 }
 export interface ComparisonOptions extends Omit<ScanOptions, 'policy' | 'thresholds'> {
   policies: readonly Policy[];
+  /** Omit unless the server allows overrides. Comparisons require complete scoring. */
+  stopOnFlag?: false;
 }
+type ComparisonInput = Attachment | (Omit<ScanInput, 'policy' | 'thresholds'> & Pick<ComparisonOptions, 'stopOnFlag'>);
 export interface PlanOptions extends Pick<ScanInput, 'policy' | 'thresholds' | 'disable'> {
   signal?: AbortSignal;
   kind?: 'text' | 'file' | 'video' | 'image' | 'animation' | 'audio';
@@ -279,9 +282,9 @@ export class Scanner {
   }
 
   scanPolicies(input: ComparisonOptions & { value?: Attachment }): Promise<Record<string, ScanResult>>;
-  scanPolicies(input: Attachment | Omit<ScanInput, 'policy' | 'thresholds'>,
+  scanPolicies(input: ComparisonInput,
                opts: ComparisonOptions): Promise<Record<string, ScanResult>>;
-  async scanPolicies(input: Attachment | Omit<ScanInput, 'policy' | 'thresholds'>,
+  async scanPolicies(input: ComparisonInput,
                      opts?: ComparisonOptions): Promise<Record<string, ScanResult>> {
     const { value, ...inputOptions } = split(input);
     const { signal, ...rest } = { ...inputOptions, ...opts } as ComparisonOptions;

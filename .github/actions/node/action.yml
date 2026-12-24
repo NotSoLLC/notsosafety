@@ -25,11 +25,11 @@ runs:
       run: |
         destination="$(mktemp -d)"
         npm pack --ignore-scripts --pack-destination "$destination"
-        cp tests/client.test.mjs tests/*.json examples/quickstart.ts "$destination/"
+        cp tests/client.test.mjs tests/comparison.test.ts tests/*.json examples/quickstart.ts "$destination/"
         compiler="$PWD/node_modules/typescript/bin/tsc"
         types="$PWD/node_modules/@types"
         cd "$destination"
         echo '{"private":true,"type":"module"}' > package.json
         npm install --offline --ignore-scripts --no-audit --no-fund ./*.tgz
         node --test client.test.mjs
-        node "$compiler" --strict --noEmit --module NodeNext --target ES2022 --typeRoots "$types" quickstart.ts
+        node "$compiler" --strict --noEmit --module NodeNext --target ES2022 --typeRoots "$types" quickstart.ts comparison.test.ts

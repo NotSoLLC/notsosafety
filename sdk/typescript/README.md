@@ -6,7 +6,13 @@ Scan text and files with a self-hosted NotSoSafety API. The client runs on Node.
 
 ## Install and connect
 
-To build from source, run the following from the repository root.
+The first release candidate (RC1) targets the [version 1 HTTP API](https://github.com/NotSoLLC/notsosafety/blob/main/server/README.md#http-contract). Once RC1 is on npm, install the exact version in your application.
+
+```sh
+npm install --save-exact notsosafety@0.1.0-rc.1
+```
+
+Before publication, build the package from the repository root.
 
 ```sh
 cd sdk/typescript
@@ -18,7 +24,7 @@ npm pack
 From your application directory, install the generated tarball or a matching release tarball. Replace the path with its location.
 
 ```sh
-npm install /path/to/notsosafety-0.1.0-alpha.7.tgz
+npm install /path/to/notsosafety-0.1.0-rc.1.tgz
 ```
 
 Start the self-hosted server and set `NOTSOSAFETY_API_KEY` if it requires authentication. This ES module reads `photo.jpg` from the current working directory.

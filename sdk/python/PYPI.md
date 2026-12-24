@@ -6,10 +6,10 @@ Scan messages, images, video, audio and attachments for moderation. Run the mode
 
 ## Try a local scan
 
-This alpha requires Python 3.10 or newer. For a text-only scan, install the `text` extra and run the CLI.
+Use Python 3.11 or newer for untrusted uploads. Python 3.10 supports the HTTP client and trusted local inputs. See [Security and privacy](https://github.com/NotSoLLC/notsosafety/blob/main/docs/security.md#python-and-untrusted-uploads) for details. Install the first release candidate with the `text` extra for a local CPU scan.
 
 ```sh
-python -B -m pip install --no-compile "notsosafety[text]==0.1.0a15"
+python -B -m pip install --no-compile "notsosafety[text]==0.1.0rc1"
 notsosafety scan --model small --only text --text "A walk in the park." --json
 ```
 
@@ -71,7 +71,7 @@ To use just the custom policy, call `scanner.scan(text="Get 50% off today only!"
 Install the `standard` extra for local CPU inference. For video and compressed audio, install FFmpeg and make sure both `ffmpeg` and `ffprobe` are on your path.
 
 ```sh
-python -B -m pip install --no-compile "notsosafety[standard]==0.1.0a15"
+python -B -m pip install --no-compile "notsosafety[standard]==0.1.0rc1"
 notsosafety scan photo.jpg --json
 ```
 
@@ -106,7 +106,7 @@ The original and encoded video must both pass the selected checks with `client_c
 
 ## Connect to a self-hosted server
 
-On the server, install `notsosafety[standard,server]==0.1.0a15` and run `notsosafety-server --model small`. On the client, install the base package with `python -B -m pip install --no-compile notsosafety==0.1.0a15`. The client needs no model downloads.
+On the server, install `notsosafety[standard,server]==0.1.0rc1` and run `notsosafety-server --model small`. On the client, install the base package with `python -B -m pip install --no-compile notsosafety==0.1.0rc1`. The client needs no model downloads.
 
 ```python
 from notsosafety import Scanner

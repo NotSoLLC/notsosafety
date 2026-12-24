@@ -23,6 +23,22 @@ Use the exit status and top-level `passed` to judge the entire run. The optional
 
 Prompt thresholds depend on each device's isolated scores. Use the [hardware checks](python-device-benchmarks.md#local-hardware-checks) for cross-device accuracy, placement and speed requirements. The historical results below cover CPU only.
 
+## Run a 12-hour CPU test
+
+Install the Python `standard,server` extras and the Node.js client in the project where you run the test. Prefetch the Small models, install FFmpeg and ffprobe and supply two WAV files you can use locally. This example loads each recording into a separate captioned video. It checks audio events and speech presence. It does not run transcription.
+
+```sh
+python -I -B scripts/benchmark_sdk_load.py --device cpu --bundle small \
+  --threads 2 --seconds 60 --frames 8 --wait-ms 2 --settle-seconds 10 \
+  --upload-workers 3 --prompt-workers 4 --soak-seconds 43200 --waves 48 \
+  --node-client node_modules/notsosafety/dist/index.js \
+  --narration first.wav second.wav --progress --output results.json > progress.jsonl
+```
+
+One scanner stays open across 48 intervals of 15 minutes each. Setup, admission checks, cancellations and draining the final uploads add wall time. The maximum timed duration is 86,400 seconds. `--progress` writes an aggregate checkpoint every ten seconds during traffic and a summary after each interval. In checkpoints, prompt and error counters cover Python requests. Read the Node counters in the interval summaries. Keep the output paths distinct.
+
+The HTTP test counts latency samples in bins of 0.01 ms below one second and 1 ms from one second up. This keeps individual requests out of memory. Use the final report to check decisions, coverage, failures, cleanup and session reuse. Inspect the memory and descriptor counts after each interval for persistent growth. An interrupted run can leave progress records without a final report.
+
 ## Mixed Python and Node traffic
 
 ### Ordered scheduling in 0.1.0a11

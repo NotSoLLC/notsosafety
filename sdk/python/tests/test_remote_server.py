@@ -30,6 +30,24 @@ def _normalized(response):
     return result
 
 
+@pytest.mark.parametrize("overrides,expected", [(False, (200, 403, 403)), (True, (200, 200, 422))])
+def test_comparison_early_exit_contract(overrides, expected):
+    async def exercise():
+        with Scanner(checks=Checks.only("secrets")) as scanner:
+            app = create_app(scanner, api_key="test", allow_overrides=overrides)
+            async with httpx.AsyncClient(
+                base_url="http://service", headers={"Authorization": "Bearer test"},
+                transport=httpx.ASGITransport(app=app),
+            ) as client:
+                body = {"text": "Hello", "policies": ["standard", "strict"]}
+                options = [{}, {"stop_on_flag": False}, {"stop_on_flag": True}]
+                for extra, status in zip(options, expected, strict=True):
+                    response = await client.post("/v1/scan/policies", json={**body, **extra})
+                    assert response.status_code == status
+
+    asyncio.run(exercise())
+
+
 def test_remote_oversized_image_is_distinct_from_client_crasher(monkeypatch):
     pytest.importorskip("numpy")
     image = pytest.importorskip("PIL.Image")

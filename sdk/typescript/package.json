@@ -1,6 +1,6 @@
 {
   "name": "notsosafety",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-rc.1",
   "description": "Node.js client for the self-hosted NotSoSafety scanner",
   "license": "Apache-2.0",
   "homepage": "https://notsosafety.com/docs",
@@ -10,6 +10,7 @@
     "directory": "sdk/typescript"
   },
   "bugs": "https://github.com/NotSoLLC/notsosafety/issues",
+  "publishConfig": { "tag": "rc" },
   "engines": { "node": ">=20.3" },
   "type": "module",
   "main": "./dist/index.js",

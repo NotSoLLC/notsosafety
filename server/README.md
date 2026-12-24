@@ -4,13 +4,15 @@ The server accepts text and attachments on the operator's infrastructure. Use th
 
 ## Start on loopback
 
-Use a virtual environment with Python 3.10 or newer. Install FFmpeg and ffprobe for video and compressed audio. Run the following commands from the repository root.
+For [untrusted uploads](../docs/security.md#python-and-untrusted-uploads), use Python 3.11 or newer and a current Pillow release in a virtual environment. Restrict Python 3.10 to trusted inputs. Install FFmpeg and ffprobe for video and compressed audio. To try RC1 on CPU before publication, run the following commands from the repository root.
 
 ```sh
 python -B -m pip install --no-compile './sdk/python[standard,server]'
 notsosafety prefetch --model small
 notsosafety-server --model small --offline --warmup
 ```
+
+Once RC1 is on PyPI, you can replace the first command with `python -B -m pip install --no-compile 'notsosafety[standard,server]==0.1.0rc1'`.
 
 The service keeps one scanner open per worker. Set `NOTSOSAFETY_API_KEY` to a nonempty bearer token of printable ASCII characters without spaces if you require authentication. Use TLS, request limits and authentication before accepting network traffic. Keep access logs free of credentials and request bodies.
 
@@ -147,7 +149,7 @@ Warmup takes place before the API accepts requests. Inspect `devices` in the pla
 After building the image and installing the Python wheel with the standard extra, prefetch the requested CPU bundles. Use Node.js, npm, Docker, FFmpeg and ffprobe on the test machine. Run from the repository root. This example uses the npm package from the [local build](../README.md#build-the-packages-from-source).
 
 ```sh
-python -I -B scripts/verify_sdk_clients.py --image notsosafety:cpu --package ./release/notsosafety-0.1.0-alpha.7.tgz --bundles nano small large
+python -I -B scripts/verify_sdk_clients.py --image notsosafety:cpu --package ./release/notsosafety-0.1.0-rc.1.tgz --bundles nano small large
 ```
 
 With Docker, add `--linux-clients node:22-slim` to repeat the comparison with both Python HTTP clients inside the server image and the packed TypeScript client in the named Linux Node.js image. Supply one or more locally available, trusted image tags. The test containers share the service network namespace and use its loopback address. They receive a temporary key and a read-only directory of generated test inputs and client code. The local model cache stays with the server.

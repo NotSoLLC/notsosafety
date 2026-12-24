@@ -102,6 +102,60 @@ def test_prompt_replay_detects_provider_change_with_identical_scores(benchmark):
     assert not result["failures"]
 
 
+def test_sustained_metrics_keep_aggregate_counts(benchmark):
+    traffic = benchmark["Traffic"]()
+    for i in range(10000):
+        traffic.record(4.501 if i < 9750 else 1050.125, 0.125, i == 1, i == 2, i < 10, 32)
+    assert len(traffic) == 10000
+    assert len(traffic.latency.bins) == 2
+    assert len(traffic.queue.bins) == 1
+    assert traffic.media_bytes == 320000
+    assert traffic.overlap == 10
+    result = traffic.stats(100)
+    assert result["per_second_including_drain"] == 100
+    assert result["changed"] == result["errors"] == 1
+    assert result["latency"] == {
+        "median_ms": 4.5, "p95_ms": 4.5, "p99_ms": 1050, "max_ms": round(1050.125, 2)
+    }
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 20, 100, 101])
+def test_sustained_quantiles_match_sample_ranks(benchmark, n):
+    observations = [float((i * 7) % 11) for i in range(n)]
+    timings = benchmark["Timings"]()
+    for value in observations:
+        timings.add(value)
+    assert timings.summary() == benchmark["summary"](observations)
+
+
+def test_rounded_latency_bin_cannot_exceed_observed_maximum(benchmark):
+    timings = benchmark["Timings"]()
+    timings.add(5269.64)
+    assert set(timings.summary().values()) == {5269.64}
+
+
+def test_extended_soak_arguments(benchmark, monkeypatch, tmp_path):
+    main = benchmark["main"]
+    monkeypatch.setitem(main.__globals__, "configuration", lambda args: {})
+
+    async def record(args, result):
+        result.update(passed=True, duration=args.soak_seconds, waves=args.waves, progress=args.progress)
+
+    monkeypatch.setitem(main.__globals__, "benchmark", record)
+    path = tmp_path / "result.json"
+    options = ["load", "--seconds", "60", "--soak-seconds", "43200", "--waves", "48", "--progress"]
+    monkeypatch.setattr(sys, "argv", [*options, "--output", str(path)])
+    assert main() == 0
+    assert json.loads(path.read_text()) == {
+        "passed": True, "duration": 43200, "waves": 48, "progress": True
+    }
+    for invalid in (options, ["load", "--progress", "--output", str(path)],
+                    ["load", "--seconds", "60", "--soak-seconds", "86401"]):
+        monkeypatch.setattr(sys, "argv", invalid)
+        with pytest.raises(SystemExit, match="2"):
+            main()
+
+
 def test_cuda_rejection_returns_failed_report(benchmark, monkeypatch, capsys):
     main = benchmark["main"]
     monkeypatch.setitem(main.__globals__, "configuration", lambda args: {"device": args.device})

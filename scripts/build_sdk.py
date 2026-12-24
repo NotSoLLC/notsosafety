@@ -77,7 +77,12 @@ def verify_tarball(npm, package, node, consumer):
     """Exercise the installed client and its types without registry access."""
     consumer.mkdir()
     (consumer / "package.json").write_text('{"private":true,"type":"module"}', encoding="utf-8")
-    for path in (node / "tests/client.test.mjs", *node.glob("tests/*.json"), TYPESCRIPT_SDK / "examples/quickstart.ts"):
+    for path in (
+        node / "tests/client.test.mjs",
+        node / "tests/comparison.test.ts",
+        *node.glob("tests/*.json"),
+        TYPESCRIPT_SDK / "examples/quickstart.ts",
+    ):
         shutil.copyfile(path, consumer / path.name)
     run(npm, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", package, cwd=consumer)
     run("node", "--test", "client.test.mjs", cwd=consumer)
@@ -93,6 +98,7 @@ def verify_tarball(npm, package, node, consumer):
         "--typeRoots",
         node / "node_modules/@types",
         "quickstart.ts",
+        "comparison.test.ts",
         cwd=consumer,
     )
 
