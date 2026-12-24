@@ -1,0 +1,35 @@
+name: Check the Node.js SDK
+description: Build the Node.js package and exercise its installed distribution
+inputs:
+  version:
+    description: Node.js version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.version }}
+        package-manager-cache: false
+    - name: Install the locked build tools
+      shell: bash
+      working-directory: sdk/typescript
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - name: Build the TypeScript package and test remote scans
+      shell: bash
+      working-directory: sdk/typescript
+      run: npm test
+    - name: Install the tarball in an empty project and rerun tests
+      shell: bash
+      working-directory: sdk/typescript
+      run: |
+        destination="$(mktemp -d)"
+        npm pack --ignore-scripts --pack-destination "$destination"
+        cp tests/client.test.mjs tests/*.json examples/quickstart.ts "$destination/"
+        compiler="$PWD/node_modules/typescript/bin/tsc"
+        types="$PWD/node_modules/@types"
+        cd "$destination"
+        echo '{"private":true,"type":"module"}' > package.json
+        npm install --offline --ignore-scripts --no-audit --no-fund ./*.tgz
+        node --test client.test.mjs
+        node "$compiler" --strict --noEmit --module NodeNext --target ES2022 --typeRoots "$types" quickstart.ts

@@ -1,0 +1,76 @@
+name: Check the Python SDK
+description: Build the Python package and exercise its installed distribution
+inputs:
+  version:
+    description: Python version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.version }}
+    - name: Build the wheel and source archive
+      id: build
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        # Each macOS version runs in this checkout. Never reuse a previous test report.
+        python -I -B -c 'from pathlib import Path; Path("pytest-results.xml").unlink(missing_ok=True)'
+        python -B -m pip install build pytest
+        python -B -m build
+    - name: Exercise the installed HTTP client without model libraries
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        python -B -m pip install dist/*.whl
+        python -I -B -m pytest -q -p no:cacheprovider tests/test_remote.py
+        notsosafety plan --only file_safety --offline > /dev/null
+    - name: Require FFmpeg, FFprobe and H.264 encoding for media tests
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ;;
+            macOS) HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg ;;
+            Windows) choco install ffmpeg --yes --no-progress ;;
+          esac
+        fi
+        ffprobe -version
+        ffmpeg -hide_banner -encoders | grep -w libx264
+    - name: Check attachments, CLI and server protocol without model libraries
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        wheel=(dist/*.whl)
+        python -B -m pip install "${wheel[0]}[files,server,links]" regex Pillow jsonschema numpy
+        python -I -B -X utf8 -m pytest -q -rfEs -p no:cacheprovider tests/test_remote_server.py tests/test_omni_files.py tests/test_omni_security.py tests/test_intelligence.py tests/test_omni_cli.py tests/test_sdk_runtime.py tests/test_sdk_schema.py
+    - name: Test the installed CPU package, ONNX graphs and synthetic media
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        wheel=(dist/*.whl)
+        python -B -m pip install "${wheel[0]}[standard]" "onnx>=1.20"
+        python -B -m pip check
+        python -I -B -X utf8 -m pytest -q -rfEs -p no:cacheprovider tests
+    - name: Annotate failed tests without publishing tracebacks
+      if: failure() && steps.build.outcome == 'success'
+      shell: bash
+      working-directory: sdk/python
+      run: |
+        python -I -B -X utf8 - <<'PY'
+        import platform
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
+
+        report = Path("pytest-results.xml")
+        if not report.is_file():
+            raise SystemExit(0)
+        for case in ET.parse(report).iter("testcase"):
+            if case.find("failure") is None and case.find("error") is None:
+                continue
+            name = f"{case.get('classname')}::{case.get('name')}"
+            message = name.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=pytest::Python {platform.python_version()} {message}")
+        PY

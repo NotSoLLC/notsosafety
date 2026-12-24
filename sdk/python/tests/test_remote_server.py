@@ -463,7 +463,8 @@ def test_real_disconnect_and_deadline_cancel_scan_and_preserve_slots(serve_on_lo
         asyncio.run(run(url))
 
 
-def test_sync_client_cancellation_deadline_and_close_on_real_socket(serve_on_loopback):
+@pytest.mark.parametrize("action", ["event", "timeout", "close"])
+def test_sync_client_cancellation_deadline_and_close_on_real_socket(serve_on_loopback, action):
     from concurrent.futures import CancelledError, ThreadPoolExecutor
     from threading import Event
 
@@ -472,35 +473,36 @@ def test_sync_client_cancellation_deadline_and_close_on_real_socket(serve_on_loo
 
     def slow(value, *, _cancelled, **kwargs):
         entered.set()
-        assert _cancelled.wait(3)
+        assert _cancelled.wait(8)
         stopped.set()
         raise CancelledError()
 
+    # The client deadline includes connection setup and the upload. Only the
+    # timeout case should race that clock. Keep the server deadline beyond the
+    # worker's wait so it cannot be mistaken for a client disconnect.
+    timeout = 2 if action == "timeout" else 10
     scanner.scan = slow
     with (
-        serve_on_loopback(scanner, scan_timeout=5) as url,
+        serve_on_loopback(scanner, scan_timeout=15) as url,
         ThreadPoolExecutor(1) as pool,
     ):
-        with Scanner.remote(base_url=url, max_connections=1, timeout=0.5) as client:
-            for action in ("event", "timeout", "close"):
-                entered.clear()
-                stopped.clear()
-                cancel = Event()
-                pending = pool.submit(client.scan, b"test", cancel_event=cancel)
-                assert entered.wait(3)
-                if action == "event":
-                    cancel.set()
-                if action == "close":
-                    client.close()
-                if action == "timeout":
-                    with pytest.raises(RemoteError, match="timed out"):
-                        pending.result(2)
-                else:
-                    with pytest.raises(CancelledError):
-                        pending.result(2)
-                assert stopped.wait(2), action
-                if action != "close":
-                    assert client.plan()["capabilities"]["schema_version"] == 1
+        with Scanner.remote(base_url=url, max_connections=1, timeout=timeout) as client:
+            cancel = Event()
+            pending = pool.submit(client.scan, b"test", cancel_event=cancel)
+            assert entered.wait(4)
+            if action == "event":
+                cancel.set()
+            elif action == "close":
+                client.close()
+            if action == "timeout":
+                with pytest.raises(RemoteError, match="timed out"):
+                    pending.result(4)
+            else:
+                with pytest.raises(CancelledError):
+                    pending.result(2)
+            assert stopped.wait(2)
+            if action != "close":
+                assert client.plan()["capabilities"]["schema_version"] == 1
         client.close()
         with pytest.raises(RemoteError, match="closed"):
             client.plan()
