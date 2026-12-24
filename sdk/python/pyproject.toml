@@ -74,6 +74,18 @@ standard = [
     "regex>=2024.11.6",
 ]
 
+# Native Large model inference, with optional hardware video decoding.
+native = [
+    "torch>=2.10",
+    "transformers==5.23.0",
+    "safetensors>=0.8",
+    "pillow>=13",
+    "numpy>=1.24",
+    "av>=19.1",
+    "prometheus-client>=0.27",
+]
+nvdec = ["PyNvVideoCodec==3.0.0", "cuda-bindings>=13.2,<14"]
+
 cuda = [
     "numpy>=1.24",
     "Pillow>=12.3.0; python_version < '3.11'",
@@ -126,5 +138,6 @@ only-include = [
     "notsosafety/ocr.py",
     "notsosafety/video.py",
     "notsosafety/omni",
+    "notsosafety/gpu",
 ]
 exclude = ["/notsosafety/omni/*", "!/notsosafety/omni/*.py", "!/notsosafety/omni/*.json"]

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
 import secrets
+import tempfile
 from collections.abc import Mapping
 from concurrent.futures import CancelledError, Future
 from contextlib import asynccontextmanager
@@ -33,7 +35,7 @@ from .cli import (
 from .client import ScanInput, Scanner
 from .devices import DeviceError
 from .downscale import DEFAULT_DOWNSCALE, IMAGE_FORMATS, VIDEO_FORMATS
-from .files import detect_type
+from .files import _Spool, detect_type
 from .result import MAX_DOWNSCALED_BYTES, MAX_VIDEO_BYTES
 from .rules import PRESETS, Policy
 
@@ -353,6 +355,35 @@ class _Dispatch:
             work.cancel()
 
 
+async def _stream_file(request, directory, limit, owned):
+    """Receive one file without allocating the multipart parser's in-memory snapshot."""
+    if request.headers.get("content-type") != "application/octet-stream" or "content-encoding" in request.headers:
+        raise HTTPException(415, "Expected raw file bytes")
+    length = request.headers.get("content-length", "")
+    if not length.isascii() or not length.isdigit() or len(length) > 19:
+        raise HTTPException(411, "Provide Content-Length")
+    size = int(length)
+    if size > limit:
+        raise HTTPException(413, "File too large")
+    if not size:
+        raise _bad()
+    digest = hashlib.sha256()
+    received = 0
+    with tempfile.NamedTemporaryFile(dir=directory, prefix="scan-", delete=False) as target:
+        path = Path(target.name)
+        owned.append(path)
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > size:
+                raise HTTPException(413, "File too large")
+            if chunk:
+                digest.update(chunk)
+                await run_in_threadpool(target.write, chunk)
+    if received != size:
+        raise _bad()
+    return {"size": size, "sha256": digest.hexdigest()}, {"file": path}
+
+
 def create_app(
     scanner: Scanner,
     *,
@@ -366,6 +397,9 @@ def create_app(
     upload_timeout=60.0,
     scan_timeout=120.0,
     allowed_policies=None,
+    spool_dir=None,
+    max_stream_bytes=5_000_000_000,
+    stream_timeout=1800.0,
 ):
     """Create the service. Only the operator may choose weights, devices and providers."""
     if api_key is not None and (
@@ -390,6 +424,14 @@ def create_app(
     if isinstance(allowed_policies, str) or not set(permitted) <= set(PRESETS):
         raise ValueError("Expected a collection of valid preset names")
     workers = {}
+    if spool_dir is not None:
+        if not api_key or not Path(spool_dir).is_dir():
+            raise ValueError("Streaming requires an API key and an existing private directory")
+        if type(max_stream_bytes) is not int or not 1 <= max_stream_bytes <= 5_000_000_000:
+            raise ValueError("Invalid streaming limit")
+        if not math.isfinite(stream_timeout) or stream_timeout <= 0:
+            raise ValueError("Invalid streaming timeout")
+    stream_slot = asyncio.Semaphore(1)
     uploads = set()
     stopping = False
 
@@ -461,6 +503,18 @@ def create_app(
             raise CancelledError()
         if not isinstance(opts, dict):
             raise _bad()
+        if route == "file":
+            path = files["file"]
+            if opts["size"] <= min(scanner.file_limits.max_input_bytes, 128 * _MIB):
+                value = path
+            else:
+                with path.open("rb") as source:
+                    value = _Spool(path, source.read(8192))
+            result = scanner.scan(value, _cancelled=cancelled, return_downscaled_media=False)
+            response = _response(result)
+            response.headers["X-Content-SHA256"] = opts["sha256"]
+            response.headers["X-Content-Bytes"] = str(opts["size"])
+            return response
         if route == "plan":
             if files:
                 raise _bad()
@@ -511,9 +565,16 @@ def create_app(
             return _response(scanner.scan_policies(value, policies=policies, _cancelled=cancelled, **options))
         return _response(scanner.scan(value, _cancelled=cancelled, **options))
 
-    def finished(work):
-        workers.pop(work)
+    def release(owned, streaming):
         admission.release()
+        if streaming:
+            stream_slot.release()
+        for path in owned:
+            path.unlink(missing_ok=True)
+
+    def finished(work):
+        dispatch = workers.pop(work)
+        release(dispatch.owned, dispatch.streaming)
         # A timed-out or disconnected caller no longer awaits this future.
         if not work.cancelled():
             work.exception()
@@ -521,14 +582,22 @@ def create_app(
     async def execute(request, route):
         # A permit belongs to the upload first, then to the worker until it really
         # stops. Cancelling the HTTP task cannot preempt a native inference call.
+        streaming = route == "file"
+        owned = []
+        if streaming and stream_slot.locked():
+            raise HTTPException(503, "File scanner busy", headers={"Retry-After": "3"})
         await admission.acquire()
         try:
-            upload = asyncio.create_task(
-                _parse(request, max_request_bytes, scanner.file_limits.max_input_bytes)
-            )
+            if streaming:
+                await stream_slot.acquire()
+                upload = asyncio.create_task(_stream_file(request, spool_dir, max_stream_bytes, owned))
+            else:
+                upload = asyncio.create_task(
+                    _parse(request, max_request_bytes, scanner.file_limits.max_input_bytes)
+                )
             uploads.add(upload)
             try:
-                options, files = await asyncio.wait_for(upload, upload_timeout)
+                options, files = await asyncio.wait_for(upload, stream_timeout if streaming else upload_timeout)
             except asyncio.CancelledError:
                 if stopping:
                     raise HTTPException(503, "Service shutting down") from None
@@ -538,10 +607,12 @@ def create_app(
             if stopping:
                 raise HTTPException(503, "Service shutting down")
             dispatch = _Dispatch(route, options, files)
+            dispatch.owned = owned
+            dispatch.streaming = streaming
             del upload, options, files
             work = asyncio.get_running_loop().run_in_executor(None, dispatch.run, invoke)
         except BaseException:
-            admission.release()
+            release(owned, streaming)
             raise
         workers[work] = dispatch
         work.add_done_callback(finished)
@@ -611,6 +682,9 @@ def create_app(
         ("scan/policies", "policies"),
     ):
         app.add_api_route("/v1/" + path, endpoint(route), methods=["POST"], name=route)
+    if spool_dir is not None:
+        capabilities.update(max_stream_bytes=max_stream_bytes, stream_timeout_s=stream_timeout)
+        app.add_api_route("/v1/scan/file", endpoint("file"), methods=["POST"], name="file")
     return app
 
 

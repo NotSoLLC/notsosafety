@@ -118,6 +118,10 @@ For repeated Vision scans, pass `coreml_cache_dir` to either local Python client
 
 Measurements apply to specific hardware and inputs. A forced Core ML provider can change individual scores and decisions. For sensitive workflows, verify the chosen configuration with the [hardware checks](../../docs/python-device-benchmarks.md#local-hardware-checks). On a server, the operator controls placement.
 
+## Native Large vision inference
+
+Use [the native backend](../../server/README.md#native-large-vision) for calibrated PyTorch inference, fixed batches on CUDA, hardware video decoding and temporal scoring. You can use it directly or share one instance with a scanner. Its optional dependencies load only when you import `notsosafety.gpu`.
+
 ## Batching and cancellation
 
 ```python

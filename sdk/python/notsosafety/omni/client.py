@@ -16,6 +16,7 @@ from threading import Event
 from .artifacts import MANIFEST, Artifacts, resolve_sizes
 from .batching import Batching, Collector, ScanLane
 from .checks import Checks, families
+from .devices import DeviceError
 from .downscale import DEFAULT_DOWNSCALE, VIDEO_EXTENSIONS, DownscaleSettings
 from .engine import Evidence, score_many, snapshot
 from .files import ClamAV, FileLimits
@@ -77,6 +78,7 @@ class Scanner:
         *,
         bundle="small",
         vision=None,
+        vision_backend=None,
         text=None,
         audio_events=None,
         device="auto",
@@ -152,6 +154,11 @@ class Scanner:
         self._collector = Collector(self.batching)
         self.bundle = bundle
         self.sizes = resolve_sizes(bundle, vision=vision, text=text, audio_events=audio_events)
+        # An operator-supplied inference engine may already own the GPU and the
+        # weights. Never load a second vision graph or silently fall back to CPU.
+        self.vision_backend = vision_backend
+        if vision_backend is not None and vision_backend.size != self.sizes["vision"]:
+            raise ValueError("Vision backend must match the selected threshold table")
         self.devices = Devices(
             device,
             families(self.checks.enabled),
@@ -230,7 +237,10 @@ class Scanner:
     def _model_info(self, names):
         info = {}
         for name in names:
-            if name == "ocr":
+            if name == "vision" and self.vision_backend is not None:
+                backend = self.vision_backend
+                info[name] = dict(revision=backend.revision, precision=backend.precision, size=backend.size)
+            elif name == "ocr":
                 info[name] = {"revision": "rapidocr-3.10.1"}
             else:
                 spec = self._artifacts.models[name]
@@ -262,6 +272,8 @@ class Scanner:
             if not self._closed:
                 self._closed = True
                 self.models.close()
+                if self.vision_backend is not None:
+                    self.vision_backend.close()
                 self.media.close()
                 self.speech.close()
 
@@ -276,6 +288,10 @@ class Scanner:
 
     def _settings(self, enabled):
         selected = families(enabled)
+        plan = self.devices.plan(selected)
+        if "vision" in selected and self.vision_backend is not None:
+            device = self.vision_backend.device
+            plan["vision"] = {"requested": device, "eligible": [device], "provider": getattr(self.vision_backend, "provider", "external")}
         return {
             "bundle": self.bundle,
             "bundle_version": MANIFEST["version"],
@@ -291,7 +307,7 @@ class Scanner:
                 "revision": WHISPER["revision"] if self.speech.adapter is None else None,
                 "device": self.speech.device if self.speech.adapter is None else None,
             },
-            "devices": self.devices.plan(selected),
+            "devices": plan,
             "decoder": "cpu",
             "requested_device": deepcopy(self.device),
             **({"censor_model": self._censor.describe()} if self._censor and "text" in enabled else {}),
@@ -335,6 +351,8 @@ class Scanner:
         import sqlite3
 
         checks = {}
+        if self.vision_backend is not None and "vision" in self.checks.enabled:
+            checks["vision"] = {"ready": self.vision_backend.ready()}
         if isinstance(self.link_provider, ReputationDatabase):
             try:
                 checks["links"] = {"ready": self.link_provider.status()["ready"]}
@@ -350,6 +368,8 @@ class Scanner:
             self._open()
             selected = families(self.checks.enabled)
             for key in selected:
+                if key == "vision" and self.vision_backend is not None:
+                    continue
                 if key == "ocr":
                     self.media.prefetch()
                 else:
@@ -364,7 +384,10 @@ class Scanner:
         with self._lock:
             info = self.prefetch()
             for key in families(self.checks.enabled):
-                if key == "ocr":
+                if key == "vision" and self.vision_backend is not None:
+                    if not self.vision_backend.ready():
+                        raise DeviceError("Vision backend unavailable")
+                elif key == "ocr":
                     self.media.warmup()
                 else:
                     self.models.warmup(key)

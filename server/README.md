@@ -16,6 +16,51 @@ Once RC1 is on PyPI, you can replace the first command with `python -B -m pip in
 
 The service keeps one scanner open per worker. Set `NOTSOSAFETY_API_KEY` to a nonempty bearer token of printable ASCII characters without spaces if you require authentication. Use TLS, request limits and authentication before accepting network traffic. Keep access logs free of credentials and request bodies.
 
+## Native Large vision
+
+The optional Python backend runs the Large model in process. It verifies the model, calibration report and optional temporal weights against pinned checksums. Supply the matching model directories and the offline cache for your other checks. This example targets Linux with Python 3.12, CUDA 13, CUDA-enabled PyTorch and a driver with NVDEC support. FFmpeg and ffprobe are still required for the general file scanner.
+
+Install the additional dependencies in a dedicated environment. For the optional hybrid decoder, use Rust 1.89 or newer and build the bundled video extension for the active Python installation. The example uses a temporary build directory.
+
+```sh
+export PYTHONDONTWRITEBYTECODE=1
+python -B -m pip install --no-compile './sdk/python[standard,server,native,nvdec]'
+gpu="$(python -B -c 'import pathlib,notsosafety.gpu as g; print(pathlib.Path(g.__file__).parent)')"
+target="$(mktemp -d)"
+PYO3_NO_PYTHON=1 cargo build --manifest-path "$gpu/native/Cargo.toml" --target-dir "$target" --locked --release --features pyo3/extension-module,pyo3/abi3-py310,video-avx512
+install -m 755 "$target/release/lib_video_native.so" "$gpu/_video_native.abi3.so"
+cargo clean --manifest-path "$gpu/native/Cargo.toml" --target-dir "$target"
+export NOTSOSAFETY_HYBRID_WORKERS=1 NOTSOSAFETY_NVDEC_WORKERS=2
+```
+
+Create one backend per GPU process. Give the two route groups independent secrets. Keep the service on a private interface and run one ASGI process per model instance.
+
+```python
+import os
+from notsosafety import Scanner
+from notsosafety.gpu import NativeVision
+from notsosafety.gpu.server import create_app
+
+vision = NativeVision(
+    os.environ["VISION_MODEL_DIR"], temporal_dir=os.environ["VIDEO_MODEL_DIR"],
+    device="cuda", require_acceleration=True,
+)
+scanner = Scanner(bundle="small", vision="large", vision_backend=vision,
+                  network="offline", cache_dir=os.environ["MODEL_CACHE"], device="cpu")
+app = create_app(scanner, api_key=os.environ["FILE_KEY"], vision_api_key=os.environ["VISION_KEY"],
+                 spool_dir=os.environ["UPLOAD_DIR"], warmup=True)
+```
+
+`require_acceleration=True` checks BF16, CUDA graph capture, NVDEC, CUDA frame analysis and the fused hybrid decoder at startup. Omit it for hardware without all of those features. An explicit CUDA request still requires CUDA. The optional `NOTSOSAFETY_GPU_FREE_MIB` setting configures allocator headroom. Set `NOTSOSAFETY_GPU_PRESSURE_DIR` to a private directory shared with cooperating GPU processes for cache release notifications.
+
+- Call `vision.score(buffers)` with encoded stills. Results retain their original positions. An undecodable image has a null result.
+- Call `vision.score_animation(frames, timestamps_s)` with composited samples from one animation. Supply nondecreasing timestamps in seconds.
+- Call `vision.decode_video(data, score=True, compact=True, temporal=True)` for an encoded clip. The temporal policy adds evidence to the first scored frame. Check frame coverage and flashing hazards separately.
+- The vision key authorizes `/score`, `/score-animation`, `/decode-video`, `/metrics` and `/diagnostics/timings`. Supply `video_policy="large-video-1"` for temporal results and request compact scoring for video. The encoded clip endpoint defaults to 64 MiB.
+- The file key authorizes the general SDK routes. Use `/v1/scan/file` for streaming up to 5,000,000,000 bytes. The file scanner uses its own sampling and coverage rules and shares calibrated frame inference with the clip endpoints. Its other checks run on CPU in the example.
+
+The ASGI lifespan closes the scanner and model. If using the backend directly, call `vision.close()` once requests have finished.
+
 ## Build a container
 
 From the repository root, build a single wheel in a fresh directory and copy in the [server Dockerfile](Dockerfile). The CPU image includes FFmpeg. Model weights download on demand into the scanner user's cache.
@@ -68,6 +113,20 @@ docker run --rm --pull=never --network none --gpus all --read-only \
 The strict check requires both allow and block examples, inputs close to each policy cutoff, actual compute on the selected provider, parity and better median and p95 latency. Review the reports before enabling an automatic profile. A failed placement check or a missing report leaves acceleration unqualified.
 
 ## HTTP contract
+
+### Streaming a single large attachment
+
+For a private deployment, pass an existing, dedicated disk directory as `spool_dir` and an API key to `create_app`. This enables `POST /v1/scan/file`. The default maximum is 5,000,000,000 bytes. Reduce it with `max_stream_bytes`. Keep enough free disk space for one upload per process and set `stream_timeout` in seconds to cover the transfer. The scan deadline is separate.
+
+Send raw bytes with `Content-Type: application/octet-stream`, a positive `Content-Length` and bearer authentication. No multipart envelope, URL, server path or client policy overrides are accepted. The Python remote clients have a `scan_file(path)` method that streams the file and verifies the returned byte count and SHA-256. Set the client timeout to include both upload and scan time. Discover the enabled limit through `/v1/plan` under `capabilities.max_stream_bytes`.
+
+The server permits one streaming request per worker and removes the temporary file after processing. The decoder can seek across a completed media file without buffering it in memory. Large non-media containers beyond the normal inspection budget and checks that require a byte-only malware provider return incomplete coverage. Check the decision, errors and coverage before release. Existing multipart and batch limits still apply to their respective routes.
+
+### Using an existing inference engine
+
+An operator may supply a `vision_backend` to `Scanner`. The backend provides `size`, `device`, `precision`, `revision`, `ready()`, `vision_batch(images)` and `close()`. The size must match the selected vision model. Return one dictionary of calibrated label probabilities per image, in input order. Incompatible or missing results mark the check as failed. The scanner records the actual provider and revision and skips local vision weight loading.
+
+### Standard requests
 
 `GET /health` reports that the service is running. All four versioned endpoints accept POST and optional `Authorization: Bearer <token>`. Send JSON for text-only requests. For an upload, use multipart form data with an `options` field containing a JSON object and one or more file fields.
 

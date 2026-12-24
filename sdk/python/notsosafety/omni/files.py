@@ -16,7 +16,16 @@ import sys
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
+
+
+@dataclass(frozen=True)
+class _Spool:
+    """Private, completed server upload. Only the signature is resident in memory."""
+
+    path: Path
+    header: bytes
+
 
 _MIB = 1024 * 1024
 _BINARY = "application/octet-stream"

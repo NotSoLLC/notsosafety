@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import base64
 import io
+import math
 import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
 from . import files
+from .artifacts import threshold_table
 from .checks import MEDIA, SUPPORTED
 from .devices import DeviceError
 from .privacy import check_secrets
@@ -17,6 +19,10 @@ from .speech import GATE
 
 
 def snapshot(value, limit, *, charge=None):
+    if isinstance(value, files._Spool):
+        if charge is not None:
+            charge(len(value.header))
+        return value, None
     if value is None:
         return None, None
     if isinstance(value, (str, os.PathLike)):
@@ -117,11 +123,17 @@ class Evidence:
         if text is not None and self.enabled & {"text", "links", "secrets", "impersonation"}:
             self.streams.append({"source": "prompt", "text": text})
         if data is not None:
-            kind = files.detect_type(data)
+            spool = isinstance(data, files._Spool)
+            header = data.header if spool else data
+            kind = files.detect_type(header)
             stream = kind.partition("/")[0]
             category = stream if stream in ("image", "video", "audio") else "file"
             self.media = {"kind": category, "mime_type": kind}
             if "malware" in self.enabled and not self.stopped:
+                if spool:
+                    # Do not submit the header alone to a byte-oriented provider.
+                    self.fail("malware", "malware_stream_unsupported")
+                    return
                 self.coverage["malware"], hits = files.scan_malware(data, self.client.malware_provider)
                 self.hits.extend(hits)
                 if hits:
@@ -129,11 +141,15 @@ class Evidence:
                     for name in self.enabled & (MEDIA | {"documents", "file_safety"}):
                         self.coverage[name].update(status="stopped", reason="malware")
                     return
+            if spool and category == "file":
+                for check in self.enabled & {"documents", "file_safety"}:
+                    self.fail(check, "container_exceeds_inspection_limit")
+                return
             extract = category == "file" and "documents" in self.enabled and kind != files._EXECUTABLE
             if "file_safety" in self.enabled or extract:
                 parts = [] if extract else None
                 inspection, hits = files.inspect_file(
-                    data, filename, mime_type, limits=self.client.file_limits, parts=parts
+                    header, filename, mime_type, limits=self.client.file_limits, parts=parts
                 )
                 if "file_safety" in self.enabled:
                     self.coverage["file_safety"] = inspection
@@ -439,8 +455,17 @@ def _score(client, rows, stage):
     if not rows:
         return
     client.devices.begin()
+    backend = getattr(client, "vision_backend", None) if stage == "vision" else None
     try:
-        if len(rows) == 1:
+        if backend is not None:
+            outputs = backend.vision_batch([row[1] for row in rows])
+            expected = threshold_table({"vision": backend.size}).keys()
+            for scores in outputs:
+                if scores.keys() != expected or not all(
+                    type(x) in (int, float) and math.isfinite(x) and 0 <= x <= 1 for x in scores.values()
+                ):
+                    raise ValueError("Incompatible vision scores")
+        elif len(rows) == 1:
             outputs = [getattr(client.models, stage)(rows[0][1])]
         else:
             outputs = getattr(client.models, stage + "_batch")([row[1] for row in rows])
@@ -449,7 +474,7 @@ def _score(client, rows, stage):
     except DeviceError:
         raise
     except Exception as exc:  # noqa: BLE001 - normalize backend errors at the input boundary
-        if len(rows) > 1 and not isinstance(exc, (ImportError, OSError)):
+        if backend is None and len(rows) > 1 and not isinstance(exc, (ImportError, OSError)):
             split = len(rows) // 2
             _score(client, rows[:split], stage)
             _score(client, rows[split:], stage)
@@ -460,7 +485,11 @@ def _score(client, rows, stage):
                 owner.fail("qr_text", "text_scoring_failed")
         return
     for i, ((owner, value, source, position), scores) in enumerate(zip(rows, outputs, strict=True)):
-        owner.record_routes(client.devices.report(i))
+        if backend is None:
+            owner.record_routes(client.devices.report(i))
+        else:
+            owner.record_routes({"vision": {"requested": backend.device, "device": backend.device,
+                                             "precision": backend.precision, "provider": getattr(backend, "provider", "external")}})
         owner.accept(stage, value, source, position, scores)
 
 

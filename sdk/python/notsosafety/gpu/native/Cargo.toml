@@ -1,0 +1,18 @@
+[package]
+name = "notsosafety-video"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[lib]
+name = "_video_native"
+crate-type = ["cdylib"]
+
+[features]
+# Stable x86 AVX-512 intrinsics require Rust 1.89+. The worker builds with 1.94.
+video-avx512 = []
+
+[dependencies]
+numpy = "0.27"
+pyo3 = "0.27"

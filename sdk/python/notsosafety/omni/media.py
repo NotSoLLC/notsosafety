@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from .devices import OCR_STAGES, DeviceError, Devices
 from .downscale import DEFAULT_DOWNSCALE
+from .files import _Spool
 
 if TYPE_CHECKING:
     import numpy as np
@@ -388,7 +389,11 @@ class Media:
                 except Exception:  # noqa: BLE001 - isolate decoder failures and redact raw input
                     result.fail(sound, "audio_decode_failed")
 
-        if kind in {"image", "animation"}:
+        if isinstance(data, _Spool):
+            # Use the same completed file for probing, seeking and decoding.
+            # Do not split a container at transport chunk boundaries.
+            process(str(data.path))
+        elif kind in {"image", "animation"}:
             with io.BytesIO(data) as stream:
                 process(stream)
         elif kind == "audio" and data.startswith(b"RIFF") and data[8:12] == b"WAVE":

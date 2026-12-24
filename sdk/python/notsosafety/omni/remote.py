@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -12,7 +13,7 @@ from collections.abc import Mapping
 from concurrent.futures import CancelledError
 from contextlib import ExitStack
 from dataclasses import fields
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 from threading import Event, Lock
 from urllib.parse import urlsplit
 
@@ -30,6 +31,7 @@ from .rules import Policy
 
 _PLAN = "v1/plan"
 _SCAN = "v1/scan"
+_FILE = "v1/scan/file"
 _BATCH = "v1/scan/batch"
 _POLICIES = "v1/scan/policies"
 _MAX_UPLOAD = 128 * 1024**2
@@ -90,6 +92,46 @@ def _basename(value):
     if not name or name in {".", ".."} or any(c in name for c in ("\r", "\n", "\x00")):
         raise ValueError("Invalid filename")
     return name
+
+
+class _FileRequest:
+    """A raw, single-file upload. Only the server's configured policy applies."""
+
+    route = _FILE
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.options = {}
+        self.digest = hashlib.sha256()
+        self.sent = 0
+
+    async def body(self):
+        if not await asyncio.to_thread(self.path.is_file):
+            raise ValueError("Expected a regular file")
+        self.size = (await asyncio.to_thread(self.path.stat)).st_size
+        if not 0 < self.size <= 5_000_000_000:
+            raise ValueError("Invalid streaming file size")
+        return {"headers": {"Content-Length": str(self.size), "Content-Type": "application/octet-stream"},
+                "content": self.chunks()}
+
+    async def chunks(self):
+        with self.path.open("rb") as stream:
+            while chunk := await asyncio.to_thread(stream.read, 1024 * 1024):
+                self.sent += len(chunk)
+                if self.sent > self.size:
+                    raise ValueError("File size changed")
+                self.digest.update(chunk)
+                yield chunk
+        if self.sent != self.size:
+            raise ValueError("File size changed")
+
+    def verify(self, headers):
+        if (self.sent != self.size or headers.get("x-content-bytes") != str(self.size)
+                or headers.get("x-content-sha256") != self.digest.hexdigest()):
+            raise RemoteError("Server did not confirm the complete upload")
+
+    def parse(self, content_type, body):
+        return _Request.parse(self, content_type, body)
 
 
 class _Request:
@@ -747,6 +789,9 @@ class RemoteScanner:
     def scan(self, value=None, *, cancel_event=None, **options) -> ScanResult:
         return self._send(_Request(_SCAN, value, **options), cancel_event)
 
+    def scan_file(self, path, *, cancel_event=None) -> ScanResult:
+        return self._send(_FileRequest(path), cancel_event)
+
     def scan_batch(self, inputs, *, policy=None, cancel_event=None) -> list[ScanResult]:
         return self._send(_Request(_BATCH, inputs, policy=policy), cancel_event)
 
@@ -806,15 +851,20 @@ class AsyncRemoteScanner:
             return await self._exchange(request)
 
     async def _exchange(self, request):
-        body = await asyncio.to_thread(request.body) if request.uploads else request.body()
-        outbound = self._client.build_request("POST", request.route, **body)
-        if int(outbound.headers.get("content-length", 0)) > _MAX_UPLOAD:
-            raise ValueError("Upload exceeds the byte limit")
-        if request.uploads:
-            outbound.stream = _MultipartBody(outbound.stream)
+        if request.route == _FILE:
+            outbound = self._client.build_request("POST", request.route, **await request.body())
+        else:
+            body = await asyncio.to_thread(request.body) if request.uploads else request.body()
+            outbound = self._client.build_request("POST", request.route, **body)
+            if int(outbound.headers.get("content-length", 0)) > _MAX_UPLOAD:
+                raise ValueError("Upload exceeds the byte limit")
+            if request.uploads:
+                outbound.stream = _MultipartBody(outbound.stream)
         response = await self._client.send(outbound, stream=True)
         try:
             _check(response)
+            if request.route == _FILE:
+                request.verify(response.headers)
             data = bytearray()
             async for chunk in response.aiter_bytes():
                 _extend(data, chunk)
@@ -860,6 +910,9 @@ class AsyncRemoteScanner:
 
     async def scan(self, value=None, **options) -> ScanResult:
         return await self._send(_Request(_SCAN, value, **options))
+
+    async def scan_file(self, path) -> ScanResult:
+        return await self._send(_FileRequest(path))
 
     async def scan_batch(self, inputs, *, policy=None) -> list[ScanResult]:
         return await self._send(_Request(_BATCH, inputs, policy=policy))
