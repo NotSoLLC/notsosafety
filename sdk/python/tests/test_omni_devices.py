@@ -376,7 +376,8 @@ def test_coreml_export_selection_and_stale_profiles(fake_ort, monkeypatch, tmp_p
     sizes = resolve_sizes(bundle)
     forced = Devices("coreml", sizes, sizes=sizes)
     models = Artifacts(tmp_path, True, sizes=sizes, devices=forced).models
-    for family, expected in (("vision", "int8"), ("audio", "fp32"), ("text", "fp16")):
+    vision_expected = "fp16" if bundle == "nano" else "int8"
+    for family, expected in (("vision", vision_expected), ("audio", "fp32"), ("text", "fp16")):
         model = models[family]
         assert model["precision"] == expected
         stage = "audio_events" if family == "audio" else family
@@ -402,6 +403,21 @@ def test_coreml_export_selection_and_stale_profiles(fake_ort, monkeypatch, tmp_p
                 assert name not in model["files"]
                 assert eligible == ["cpu"]
                 assert owner.precision(family, spec["precision"], spec=spec) == spec["precision"]
+
+
+def test_nano_defaults_to_fp16_without_redundant_cpu_fallback(fake_ort, tmp_path):
+    from notsosafety import Checks, Scanner
+
+    sizes = resolve_sizes("nano")
+    spec = MANIFEST["models"]["vision-nano"]
+    assert spec["precision"] == "fp16"
+    assert Artifacts(tmp_path, True, sizes=sizes).models["vision"]["precision"] == "fp16"
+    owner = Devices("auto", ["vision"], sizes=sizes)
+    assert owner.cpu_fallback("vision", tmp_path / "notsosafety-vision-nano.fp16.onnx") is None
+    with Scanner.from_pretrained("nano", checks=Checks.only("vision"), device="auto", local_files_only=True) as scanner:
+        plan = scanner.plan()
+    assert plan["artifacts"]["vision"]["precision"] == "fp16"
+    assert "fallback_precision" not in plan["artifacts"]["vision"]
 
 
 @pytest.mark.parametrize(

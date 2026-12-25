@@ -9,7 +9,7 @@ import os
 from concurrent.futures import CancelledError
 from pathlib import Path
 
-from . import files
+from . import files, matching
 from .artifacts import threshold_table
 from .checks import MEDIA, SUPPORTED
 from .devices import DeviceError
@@ -89,6 +89,8 @@ class Evidence:
         self.neural = False
         self.neural_spans = None
         for name in sorted(SUPPORTED | {"whisper", "fusion", "censor"}):
+            if name == "image_matching" and name not in client.checks.enabled:
+                continue
             if name in enabled:
                 entry = {"status": "not_applicable"}
             else:
@@ -130,16 +132,12 @@ class Evidence:
             category = stream if stream in ("image", "video", "audio") else "file"
             self.media = {"kind": category, "mime_type": kind}
             if "malware" in self.enabled and not self.stopped:
-                if spool:
-                    # Do not submit the header alone to a byte-oriented provider.
-                    self.fail("malware", "malware_stream_unsupported")
-                    return
                 self.coverage["malware"], hits = files.scan_malware(data, self.client.malware_provider)
                 self.hits.extend(hits)
-                if hits:
-                    # Do not pass confirmed malware to document parsers or decoders.
+                if hits or self.coverage["malware"]["status"] == "error":
+                    # Keep unsafe or unchecked bytes away from decoders and image providers.
                     for name in self.enabled & (MEDIA | {"documents", "file_safety"}):
-                        self.coverage[name].update(status="stopped", reason="malware")
+                        self.coverage[name].update(status="stopped", reason="malware" if hits else "malware_incomplete")
                     return
             if spool and category == "file":
                 for check in self.enabled & {"documents", "file_safety"}:
@@ -174,7 +172,7 @@ class Evidence:
                 self.streams.append(dict(source=part["source"], text=part["text"], **where))
                 continue
             summary["images"] += 1
-            checks = self.enabled & {"vision", "ocr", "qr_code", "client_crasher"}
+            checks = self.enabled & {"vision", "image_matching", "ocr", "qr_code", "client_crasher"}
             if not checks:
                 continue
             try:
@@ -205,7 +203,11 @@ class Evidence:
                 self.hazards.setdefault(label, where)
                 if label != "hazard/qr_code":
                     self.hits.append(dict(label=label, source="document_image", action="block", **where))
+            if "image_matching" in checks and not result.frames:
+                self.fail("image_matching", "no_frames")
             for frame in result.frames:
+                if "image_matching" in checks:
+                    matching.check(self, frame.image, "document_image", where)
                 summary["images_checked"] += 1
                 if "vision" in checks:
                     self.visual.append((frame.image, "document_image", where))
@@ -264,7 +266,7 @@ class Evidence:
             self.coverage[name]["status"] = status
             if status == "error":
                 self.fail(name, result.errors[name])
-            elif name not in {"vision", "ocr", "audio_events", "whisper"} and status == "ran":
+            elif name not in {"vision", "image_matching", "ocr", "audio_events", "whisper"} and status == "ran":
                 self.coverage[name]["detected"] = "hazard/" + name in result.hazards
         for label, details in result.hazards.items():
             name = label.split("/")[-1]
@@ -317,8 +319,13 @@ class Evidence:
 
     def _frames(self, result):
         still = result.kind == "image"
+        if ("image_matching" in self.enabled and result.kind in ("image", "animation", "video")
+                and not self.frames):
+            self.fail("image_matching", "no_frames")
         for frame in self.frames:
             where = {} if still else {"frame": frame.index, "timestamp_s": frame.timestamp_s}
+            if "image_matching" in self.enabled:
+                matching.check(self, frame.image, "image" if still else "video_frame", where)
             if "vision" in self.enabled and self.coverage["vision"]["status"] != "error":
                 self.visual.append((frame.image, "image" if still else "video_frame", where))
             if frame.ocr_text:

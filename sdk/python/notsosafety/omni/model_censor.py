@@ -31,6 +31,14 @@ _TAPS = {
         768,
         "cbfe448d0e5c9a6fc7914987eecd0c25fd9b1010da90628af9b3394400e45630",
     ),
+    "3b9804da68ff9fa249f8e6bdfcf18dde554b824684ce80ca1c04a8555569b8cc": (
+        384,
+        "dc46ffd68bef77427ef6b179dca480cc8dde6a26b6fb3a1dfdd3982829a32837",
+    ),
+    "7d1ca50f857bbe0ab8f33e2c489e0febbd34cbfbc5717f681b81d932845e24a9": (
+        768,
+        "b9b9abe3c49fa6df29edb117a721edeebfe636789d685377ea5b79d27fcb6db0",
+    ),
 }
 _OUTPUT = "/model/backbone/layers.10/Add_1_output_0"
 
@@ -88,16 +96,34 @@ _MASK_TOKENIZER = "6b99d3bf966298a637beb18cdd0ff760c73cc6e77bf5d354fd1ce14dd164f
 _SCORE_TOKENIZER = "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
 _SEPARATE = {
     "small": (
-        "17bb1b283f7d96abe9a0a1518a5a144222f17bee",
-        "bae5d31d082ef5722e5dbe3035c3c410dfc14610a7b1b294cbdb39ae2aa67bc4",
+        "61a32a90eb5c8296c059de5dbc71fb0ead941b17",
+        "3b9804da68ff9fa249f8e6bdfcf18dde554b824684ce80ca1c04a8555569b8cc",
         "0194ad766d2ff796cbe4d9ce6cbb15fe5b28a90d",
         "32a1f9a2efaa8f680aadb83ff0bf0ea9ebd9411e7c7010c7b1580f7864c188f0",
     ),
     "base": (
-        "66b3b2af743c1a792fc1991328b712ba2b80750c",
-        "b844b45645970d1fd00aee4c58f8ea5673e8da58b1cebdf6fbe6de7b4fcd3388",
+        "8c9f4319b2c4438679ee054e227440ede8457298",
+        "7d1ca50f857bbe0ab8f33e2c489e0febbd34cbfbc5717f681b81d932845e24a9",
         "cf17f011c09004fdf98fa3a10b4177c2d495456c",
         "5cdf7746aa4e7e826f5987c4c62fdb3e28b109c7fbf11e0b56999ac40c527002",
+    ),
+}
+_PRIOR_ENCODERS = {
+    ("small", "0194ad766d2ff796cbe4d9ce6cbb15fe5b28a90d"): (
+        "32a1f9a2efaa8f680aadb83ff0bf0ea9ebd9411e7c7010c7b1580f7864c188f0",
+        _MASK_TOKENIZER,
+    ),
+    ("small", "17bb1b283f7d96abe9a0a1518a5a144222f17bee"): (
+        "bae5d31d082ef5722e5dbe3035c3c410dfc14610a7b1b294cbdb39ae2aa67bc4",
+        _SCORE_TOKENIZER,
+    ),
+    ("base", "cf17f011c09004fdf98fa3a10b4177c2d495456c"): (
+        "5cdf7746aa4e7e826f5987c4c62fdb3e28b109c7fbf11e0b56999ac40c527002",
+        _MASK_TOKENIZER,
+    ),
+    ("base", "66b3b2af743c1a792fc1991328b712ba2b80750c"): (
+        "b844b45645970d1fd00aee4c58f8ea5673e8da58b1cebdf6fbe6de7b4fcd3388",
+        _SCORE_TOKENIZER,
     ),
 }
 
@@ -106,21 +132,23 @@ def _encoder_spec(config, spec):
     if config["revision"] == spec["revision"]:
         return spec
     size = spec["size"]
-    current, source, previous, encoder = _SEPARATE[size]
+    current, source, _, _ = _SEPARATE[size]
     file = f"onnx/notsosafety-text-{size}.int8.onnx"
+    prior = _PRIOR_ENCODERS.get((size, config["revision"]))
     if (
         spec["revision"] != current
         or spec["files"][file]["sha256"] != source
-        or spec["files"]["onnx/tokenizer.json"]["sha256"] != _SCORE_TOKENIZER
-        or config["revision"] != previous
+        or spec["files"]["onnx/tokenizer.json"]["sha256"] not in (_MASK_TOKENIZER, _SCORE_TOKENIZER)
+        or prior is None
     ):
         raise ValueError("Incompatible encoder revision")
+    encoder, tok_sha = prior
     return {
         **spec,
-        "revision": previous,
+        "revision": config["revision"],
         "files": {
             file: {"sha256": encoder},
-            "onnx/tokenizer.json": {"sha256": _MASK_TOKENIZER},
+            "onnx/tokenizer.json": {"sha256": tok_sha},
         },
     }
 

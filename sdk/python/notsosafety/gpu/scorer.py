@@ -1,4 +1,4 @@
-"""GPU-accelerated NotSoSafety (s1-v5.1) image scorer with single-thread CUDA execution and lost-GPU watchdog."""
+"""GPU-accelerated NotSoSafety (s1-v5.2) image scorer with single-thread CUDA execution and lost-GPU watchdog."""
 from __future__ import annotations
 
 import base64
@@ -34,9 +34,9 @@ except ModuleNotFoundError as exc:
 
 
 PINNED_SHA256S = {
-    'config.json': '3a80dff748ea73a47fd278eede3aead8716a9a3b522d2c7795bd5bf64030ef55',
-    'model.safetensors': 'e686c855b4ec6e7fd034274ebfd82011bcc7a794ad74246226c7a3b3faea4dff',
-    'eval_report.json': '1a0138daad67832fd386b2f940e8df18ce06ee36a49bf3d65dd9736be6e78a82',
+    'config.json': 'be94d6e0deb5a9fa70cf22c08776cc59966df4a5947a9ef0ab8210f40705c572',
+    'model.safetensors': '417c8ad8e172723b25eae50d6c6f4cdb81e8a6e48d7ee8804f9a2d9f12f6c679',
+    'eval_report.json': '9a0e74f2288fce313ccbea7f286ddaabad2a76167a59b529544e49174308f902',
 }
 
 PAD_RGB = (128, 128, 128)
@@ -783,7 +783,7 @@ def _load_network(
             return result
 
     return {
-        'model_name': str(cfg.get('model') or 's1-v5.1'),
+        'model_name': str(cfg.get('model') or 's1-v5.2'),
         'device': f'{device.type}:{str(dtype).removeprefix("torch.")}',
         'labels': labels,
         'image_size': image_size,

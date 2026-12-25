@@ -2,8 +2,11 @@
 
 ## Python 0.1.0rc1 and Node.js 0.1.0-rc.1
 
-The first release candidate is pending publication to PyPI and npm. Follow the [local build instructions](README.md#build-the-packages-from-source) to evaluate the packages together.
-
+- Updated the pinned Vision checkpoints (`vision-nano`, `vision-small` and `vision-large`) to `v0.11-preview` (`b18fef08e4c0de8ec87cf0e3e38a2af0a2799f76`, `ada246be334c88ed68efa75c2552ac2f244753dd` and `86a6f4642c308c362d2944102d020da25fd759d0`), updated the pinned Small and Base Text checkpoints to `v0.12-preview` (`61a32a90eb5c8296c059de5dbc71fb0ead941b17` and `8c9f4319b2c4438679ee054e227440ede8457298`), added the `v0.12-preview` tapped encoder digests while preserving compatibility with `v0.10-preview` and `v0.11-preview` local masking packs, and refreshed all Vision and Text policy preset tables (`sdk-1-d947c911e2df9bfb`).
+- Switched the default `vision-nano` bundle graph from static `int8` to `fp16` (`13 ms` CPU latency, eliminating ConvNeXt static-INT8 score drift).
+- Fixed a vision semantic-guard edge case where co-firing `vision/sexual/act` and `vision/animal/sex_act` on photos without confirming anatomy bypassed both sole-label guards.
+- Added streaming antivirus adapters and a local socket interface for third-party engines. Byte callbacks remain supported. Select the provider explicitly when enabling malware checks. Implicit ClamAV selection is deprecated. See the [provider guide](docs/security.md#local-antivirus) for coverage, privacy and failure behavior.
+- Added optional image matching for sampled frames and extracted images. Local PDQ matching uses the optional `pdq` extra. The experimental PhotoDNA connector requires separate approval and verification.
 - Both HTTP clients use the [version 1 API](server/README.md#http-contract). Check the [compatibility guide](docs/compatibility.md) and inspect `plan()` for server capabilities before requesting optional output.
 - RC1 raises minimum dependency versions. Use Python 3.11 or newer for [untrusted uploads](docs/security.md#python-and-untrusted-uploads). Python 3.10 remains available for the HTTP client and trusted local inputs.
 - TypeScript now rejects `stopOnFlag: true` in `scanPolicies()` because comparisons require complete scoring. Omit the option on comparisons. Explicit values require a server with overrides enabled, even for `false`. Single scans still accept `true` when overrides are enabled.

@@ -2,7 +2,7 @@
 
 Scan messages, images, video, audio and documents for moderation. Python can run the models locally. Python and Node.js can also send inputs to a self-hosted HTTP server.
 
-**Release candidate 1** pairs Python `0.1.0rc1` with Node.js `0.1.0-rc.1`. Publication to PyPI and npm is pending. Use the source checkout or [build the packages locally](#build-the-packages-from-source) to try RC1 now.
+**Release candidate 1** pairs Python `0.1.0rc1` on PyPI with Node.js `0.1.0-rc.1` on npm. You can also use the source checkout or [build the packages locally](#build-the-packages-from-source).
 
 | Start here | What you can do |
 | --- | --- |

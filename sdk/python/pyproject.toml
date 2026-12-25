@@ -58,6 +58,7 @@ hazards = [
 files = ["pypdf>=7.2.0"]
 # The local socket adapter needs no extra dependencies. Signed feed imports use cryptography.
 malware = []
+pdq = ["pdqhash>=0.2.9,<0.3", "numpy>=1.24", "Pillow>=12.3.0; python_version < '3.11'", "Pillow>=13.0.0; python_version >= '3.11'"]
 links = ["cryptography>=50.0.0"]
 server = ["fastapi>=0.116", "starlette>=1.3.1", "python-multipart>=0.0.31", "uvicorn>=0.30"]
 whisper = ["faster-whisper>=1.1"]

@@ -150,12 +150,12 @@ def _guard_vision(hits, scores):
         hits.pop(EXTREME_FETISH, None)
     if scores[PHOTO] < 0.5:
         return
-    passed = hits.keys() & EXPLICIT
-    if passed == {ACT} and max(scores[k] for k in ACT_PHOTO_ANATOMY_KEYS) < 0.20:
+    if ACT in hits and max(scores[k] for k in ACT_PHOTO_ANATOMY_KEYS) < 0.20:
         del hits[ACT]
-    elif passed == {ANIMAL_SEX_ACT} and scores[ANIMAL_GENITALIA] < 0.25:
+    if ANIMAL_SEX_ACT in hits and scores[ANIMAL_GENITALIA] < 0.25:
         del hits[ANIMAL_SEX_ACT]
-    elif passed == {BREASTS} and scores[BREASTS] < 0.92 and scores[MALE_CHEST] >= 0.80:
+    passed = hits.keys() & EXPLICIT
+    if passed == {BREASTS} and scores[BREASTS] < 0.92 and scores[MALE_CHEST] >= 0.80:
         del hits[BREASTS]
 
 

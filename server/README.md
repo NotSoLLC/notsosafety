@@ -234,6 +234,8 @@ docker run --rm --pull=never --network none --read-only \
 
 ## Local antivirus
 
+Use a [local antivirus adapter](../docs/security.md#offline-socket-adapter) with `--antivirus-socket` or pass a custom scanner to `create_app`. The optional Compose example below uses ClamAV. An HTTP client cannot select a provider or send provider credentials.
+
 Build the CPU image as described above using the matching SDK wheel. Set `NSS_MODELS` to the directory of prefetched models and make it readable by UID 10001. The [Compose configuration](antivirus/compose.yaml) shares a Unix socket with a network-isolated ClamAV daemon. The API binds only to loopback on the host. Set `NOTSOSAFETY_API_KEY` for authentication.
 
 The daemon needs an initial database. For an offline installation, provision current, trusted ClamAV databases in the Compose `signatures` volume before starting the service. To explicitly download official definitions and opt into ongoing updates instead, run the following from the SDK source directory. Only the definitions service needs access to the signature mirror.
@@ -249,6 +251,6 @@ docker compose --profile updates down
 
 With preloaded definitions, omit the first download and run `docker compose up -d --build` without the updates profile. Use `docker compose down` to stop the services. A fresh volume with no definitions cannot start the daemon. Keep the antivirus socket private. See the [ClamAV container guidance](https://docs.clamav.net/manual/Installing/Docker.html) for memory planning.
 
-The server accepts `--network`, `--only`, `--malware`, `--clamav-socket`, `--link-list`, `--reputation-db` and `--web-risk` at startup. To add offline reputation checks to the Compose example, mount the database read-only and append `--reputation-db` and the container path to the scanner command. See [Security and privacy](../docs/security.md) for provisioning and feed formats.
+The server accepts `--network`, `--only`, `--antivirus-socket`, `--clamav`, `--malware`, `--clamav-socket`, `--link-list`, `--reputation-db` and `--web-risk` at startup. To add offline reputation checks to the Compose example, mount the database read-only and append `--reputation-db` and the container path to the scanner command. See [Security and privacy](../docs/security.md) for provisioning and feed formats.
 
 `GET /health` tests liveness. `GET /ready` returns 503 if a selected database or local antivirus is missing or stale. It exposes only a boolean. Keep scan overrides disabled for untrusted clients. They cannot change network mode or supply providers through any request.

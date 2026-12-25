@@ -229,3 +229,42 @@ def test_named_policy_examples(request):
             for policy in policies
         ]
         assert [row[0]["action"] if row else "clear" for row in hits] == actions
+
+
+def test_semantic_guards_suppress_unconfirmed_act_and_animal_sex_act_pair():
+    import importlib.util
+    from pathlib import Path
+
+    rules = Rules("standard", sizes=resolve_sizes("large"))
+    base = dict.fromkeys((k for k in rules.table if k.startswith("vision/")), 0.0)
+    base[PHOTO] = 0.85
+
+    # Both sexual/act and animal/sex_act cross the photo cutoff with no anatomy confirmation.
+    pair_fp = {**base, "vision/sexual/act": 0.45, "vision/animal/sex_act": 0.40}
+    assert list(rules.evaluate([Observation("image", pair_fp)], pair_fp)) == []
+
+    # Confirming human anatomy keeps only sexual/act; confirming animal genitalia keeps only animal/sex_act.
+    human_confirmed = {**pair_fp, "vision/nudity/buttocks": 0.25}
+    assert [h["label"] for h in rules.evaluate([Observation("image", human_confirmed)], human_confirmed)] == [
+        "vision/sexual/act"
+    ]
+    animal_confirmed = {**pair_fp, "vision/animal/genitalia": 0.30}
+    assert [h["label"] for h in rules.evaluate([Observation("image", animal_confirmed)], animal_confirmed)] == [
+        "vision/animal/sex_act"
+    ]
+
+    # Verify VisionFramePolicy._adult_flags applies the same pair suppression.
+    vr_path = Path(__file__).resolve().parents[1] / "notsosafety/gpu/vision_review.py"
+    spec = importlib.util.spec_from_file_location("_vision_review_test", vr_path)
+    vr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vr)
+    policy = vr.VisionFramePolicy
+    raw = dict.fromkeys(policy.VISION_CATEGORIES | policy.VISION_SCORE_ONLY, 0.0)
+    raw[policy.VISION_STYLE_KEY] = 0.85
+    raw[policy.VISION_ACT_KEY] = 0.45
+    raw[policy.VISION_ANIMAL_SEX_ACT_KEY] = 0.40
+    assert policy._adult_flags(raw, {}, True) == []
+    assert policy._adult_flags({**raw, "v5_nudity_buttocks": 0.25}, {}, True) == [policy.VISION_ACT_KEY]
+    assert policy._adult_flags({**raw, policy.VISION_ANIMAL_GENITALIA_KEY: 0.30}, {}, True) == [
+        policy.VISION_ANIMAL_SEX_ACT_KEY
+    ]

@@ -14,8 +14,8 @@ On Python 3.10, some model dependencies also install [filelock 4.1.0](https://py
 
 | Python or CLI setting | Behavior |
 | --- | --- |
-| `network="offline"` | Require cached models. Allow local reputation data and a local ClamAV Unix socket. Reject remote feeds and custom providers. |
-| `network="local"` (default) | Also allow missing models to download. No provider receives scan inputs. |
+| `network="offline"` | Require cached models. Allow local reputation data, PDQ reference lists and explicitly configured antivirus sockets. Reject remote feeds and arbitrary callbacks. |
+| `network="local"` (default) | Also allow missing models to download. An enabled antivirus socket receives upload bytes. |
 | `network="connected"` | Permit explicitly configured providers. No provider is selected automatically. |
 
 Use `--network offline`, `--network local` or `--network connected` with the scanner and server. The legacy `local_files_only=True` and `--offline` select offline mode and conflict with connected mode. Preload the models with `notsosafety prefetch --model small` before going offline. A missing model produces an error or incomplete coverage.
@@ -96,6 +96,65 @@ Custom hostname callbacks, malware adapters and transcribers require connected m
 
 ## Local antivirus
 
-Enable `Checks(malware=True)` or pass `--malware`. The default Unix socket is `/run/clamav/clamd.ctl`. To override it, use `ClamAV(socket_path=...)` as the malware provider or pass `--clamav-socket`. The scanner streams an upload once before opening documents or decoding media. A confirmed match blocks. There is no automatic deletion or quarantine. The default 128 MiB input limit, ten-second timeout and 48-hour signature age limit are independent of ClamAV's internal limits. Configure the daemon to report encryption and exceeded limits. Check `coverage.malware` separately from structural file coverage.
+Malware scanning is off by default. Select a provider when enabling it. No antivirus installation or subscription is required for other checks. A confirmed detection stops parsing and produces a block finding. If the antivirus check fails, the SDK stops processing the file before decoding it or sending images to a matcher. The caller controls quarantine and deletion. Missing, stale, failed and partial inspections produce incomplete coverage. Check `coverage.malware` separately from structural checks in `coverage.file_safety`.
+
+### Integrating another engine
+
+Use a callable or an object implementing `MalwareProvider.scan(data)` for in-memory inputs. For large uploads implement `StreamingMalwareProvider.scan_stream(chunks, *, size)`. Both return a mapping with a `verdict` of `clean`, `malicious` or `incomplete`. Set an optional `matches` list of signature identifiers on detections. Avoid including private data in metadata. A provider may implement `readiness()` returning `{"ready": True}` or `{"ready": False}`.
+
+```python
+from notsosafety import Checks, Scanner
+
+
+def make_scanner(engine):
+    class Adapter:
+        def scan_stream(self, chunks, *, size):
+            # Use the vendor's streaming session. Check that it processed the entire input.
+            with engine.open_scan() as session:
+                for chunk in chunks:
+                    session.write(chunk)
+                result = session.finish()
+            if result.detected:
+                return {"verdict": "malicious"}
+            if result.complete and result.bytes_scanned == size:
+                return {"verdict": "clean"}
+            return {"verdict": "incomplete"}
+
+    return Scanner(checks=Checks(malware=True), malware_provider=Adapter(), network="connected")
+```
+
+Replace the session methods above with those of your chosen engine. In-process callbacks require `network="connected"` because the SDK cannot restrict their I/O. The permission does not initiate a provider connection. Set deadlines in your adapter. If both methods exist, the scanner uses the stream method. It passes a single-use iterator of byte chunks up to 64 KiB and the total byte count. Returning clean after a partial read is an error. A byte-only adapter cannot inspect a disk-backed upload. The SDK never treats the file header as the complete input. There is no automatic vendor fallback.
+
+### Offline socket adapter
+
+For a separately managed local scanner, use `malware_provider=AntivirusSocket("/run/antivirus/scan.sock")` or `--antivirus-socket /run/antivirus/scan.sock`. The socket must implement the following adapter protocol. Use a private directory and control outbound traffic from the adapter separately.
+
+- One connection per request. The client writes one UTF-8 JSON line followed, for a scan, by exactly the specified number of raw bytes. The adapter reads that length without waiting for EOF. No client path or original filename is sent.
+- For `{"operation":"ready"}`, reply with a single newline-terminated JSON object such as `{"ready":true}`.
+- For `{"operation":"scan","size":123}`, consume 123 bytes and send one JSON line such as `{"verdict":"clean","scanned":123}`. The adapter must count bytes inspected by the engine. A mismatch or missing count invalidates a clean result. Malicious and incomplete verdicts use the same fields as the Python adapter.
+- A response is at most 8192 bytes including the newline. The default scan deadline is 60 seconds. Readiness probes wait at most two seconds. Both the adapter and the engine need suitable size limits, deadlines and fresh detection data.
+
+### ClamAV
+
+Use `malware_provider=ClamAV()`, `--clamav` or `--clamav-socket /run/clamav/clamd.ctl`. ClamAV uses its native protocol. The Python shorthand `Checks(malware=True)` without a provider still selects ClamAV for compatibility and is deprecated. `--malware` alone retains the legacy ClamAV default. An explicit socket takes precedence. The default 128 MiB input limit, ten-second timeout and 48-hour signature age limit are independent of daemon limits. Configure the daemon to report encryption and exceeded limits.
 
 Use `scanner.readiness()`, `notsosafety ready --malware --reputation-db reputation.db` or the server's `GET /ready` to check local dependencies. A valid model cache and external provider availability must be verified separately. See the [antivirus container setup](../server/README.md#local-antivirus) for offline operation and optional signature updates.
+
+## Matching reference images
+
+Image matching is opt-in. Supply `Checks(image_matching=True)` with a mapping of short operator-defined names to objects implementing `ImageMatcher.match(image)`. Each receives an RGB Pillow image for each sampled frame or selected document image. A provider returns `match`, `no_match`, `unmatchable` or `incomplete`. A match requests review. A provider error or unmatchable input leaves coverage incomplete. Inspect each provider's counts in `coverage.image_matching.providers`. Sampled frames do not establish coverage of every frame.
+
+For local matching, install the optional `pdq` extra and provide your own trusted references. `pdq_fingerprint(image)` returns a hexadecimal fingerprint and its quality. The following example chooses a distance and quality explicitly. Calibrate these for your own reference set. Results omit fingerprints.
+
+```python
+from notsosafety import Checks, PDQ, Scanner
+
+def local_scanner(reference_hashes):
+    return Scanner(
+        network="offline",
+        checks=Checks(image_matching=True),
+        image_matchers={"local": PDQ(reference_hashes, max_distance=20, min_quality=50)},
+    )
+```
+
+Custom providers and the experimental `PhotoDNA(endpoint, api_key)` adapter require connected mode. PhotoDNA sends resized JPEGs to the configured HTTPS endpoint. Only enable this with authorization to transmit images, [Microsoft approval](https://www.microsoft.com/en-us/photodna/faq) and a verified subscriber API contract. The adapter has been tested with simulated responses only. Confirm the success code, match field and service limits before relying on it. Keep provider credentials on the server. The generic review finding does not replace product-specific reporting or evidence handling.

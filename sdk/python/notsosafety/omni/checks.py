@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 HAZARDS = frozenset({"client_crasher", "oversized_image", "flashing_epilepsy", "qr_code", "audio_jumpscare"})
-MEDIA = HAZARDS | {"vision", "ocr", "audio_events", "whisper"}
-DEFAULT = (MEDIA - {"whisper"}) | {"text", "qr_text", "file_safety", "documents", "secrets", "impersonation"}
-OPT_IN = frozenset({"malware", "links", "whisper"})
+MEDIA = HAZARDS | {"image_matching", "vision", "ocr", "audio_events", "whisper"}
+DEFAULT = (MEDIA - {"whisper", "image_matching"}) | {"text", "qr_text", "file_safety", "documents", "secrets", "impersonation"}
+OPT_IN = frozenset({"image_matching", "malware", "links", "whisper"})
 SUPPORTED = DEFAULT | OPT_IN
 PARENTS = {
     "audio": {"audio_events", "audio_jumpscare", "whisper"},

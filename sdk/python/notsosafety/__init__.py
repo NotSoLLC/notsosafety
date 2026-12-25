@@ -4,6 +4,9 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .omni.antivirus import AntivirusSocket as AntivirusSocket
+    from .omni.antivirus import MalwareProvider as MalwareProvider
+    from .omni.antivirus import StreamingMalwareProvider as StreamingMalwareProvider
     from .omni.batching import BatchFull as BatchFull
     from .omni.batching import Batching as Batching
     from .omni.checks import Checks as Checks
@@ -13,6 +16,10 @@ if TYPE_CHECKING:
     from .omni.downscale import DownscaleSettings as DownscaleSettings
     from .omni.files import ClamAV as ClamAV
     from .omni.files import FileLimits as FileLimits
+    from .omni.matching import ImageMatcher as ImageMatcher
+    from .omni.matching import PDQ as PDQ
+    from .omni.matching import PhotoDNA as PhotoDNA
+    from .omni.matching import pdq_fingerprint as pdq_fingerprint
     from .omni.remote import RemoteError as RemoteError
     from .omni.reputation import ReputationDatabase as ReputationDatabase
     from .omni.reputation import WebRisk as WebRisk
@@ -24,6 +31,9 @@ if TYPE_CHECKING:
     from .omni.rules import Policy as Policy
 
 _EXPORTS = {
+    "AntivirusSocket": "antivirus",
+    "MalwareProvider": "antivirus",
+    "StreamingMalwareProvider": "antivirus",
     "AsyncScanner": "client",
     "BatchFull": "batching",
     "Batching": "batching",
@@ -35,6 +45,10 @@ _EXPORTS = {
     "DownscaledVideo": "result",
     "FileLimits": "files",
     "FlaggedFrame": "result",
+    "ImageMatcher": "matching",
+    "PDQ": "matching",
+    "PhotoDNA": "matching",
+    "pdq_fingerprint": "matching",
     "Policy": "rules",
     "ReputationDatabase": "reputation",
     "WebRisk": "reputation",

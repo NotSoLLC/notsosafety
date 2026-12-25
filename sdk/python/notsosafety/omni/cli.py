@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from notsosafety import Checks, ClamAV, ReputationDatabase, Scanner, WebRisk
+from notsosafety import AntivirusSocket, Checks, ClamAV, ReputationDatabase, Scanner, WebRisk
 
 from .devices import Devices
 from .reputation import FORMATS, database_path, update_feed
@@ -71,8 +71,11 @@ def censor_options(args):
 
 def security_arguments(parser):
     parser.add_argument("--network", choices=("local", "offline", "connected"), default="local")
-    parser.add_argument("--malware", action="store_true", help="Enable the local antivirus daemon")
-    parser.add_argument("--clamav-socket", type=Path, help="Enable antivirus on this Unix socket")
+    parser.add_argument("--malware", action="store_true", help="Enable antivirus (legacy default: ClamAV)")
+    antivirus = parser.add_mutually_exclusive_group()
+    antivirus.add_argument("--clamav", action="store_true", help="Enable the local ClamAV daemon")
+    antivirus.add_argument("--clamav-socket", type=Path, help="Connect to ClamAV on this Unix socket")
+    antivirus.add_argument("--antivirus-socket", type=Path, help="Connect to a local antivirus adapter")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--link-list", type=Path, help="Enable local JSON hostname verdicts")
     sources.add_argument("--web-risk", action="store_true", help="Send hostnames to Google Web Risk using NOTSOSAFETY_WEB_RISK_KEY in connected mode")
@@ -93,9 +96,13 @@ def security_options(args):
         options["link_provider"] = WebRisk(os.environ.get("NOTSOSAFETY_WEB_RISK_KEY", ""))
     if args.reputation_db:
         options["link_provider"] = ReputationDatabase(args.reputation_db)
-    malware = bool(args.malware or args.clamav_socket)
-    if args.clamav_socket:
+    malware = bool(args.malware or args.clamav or args.clamav_socket or args.antivirus_socket)
+    if args.antivirus_socket:
+        options["malware_provider"] = AntivirusSocket(str(args.antivirus_socket))
+    elif args.clamav_socket:
         options["malware_provider"] = ClamAV(socket_path=str(args.clamav_socket))
+    elif args.clamav or args.malware:
+        options["malware_provider"] = ClamAV()
     if names and malware and "malware" not in names:
         raise ValueError("Include malware in --only")
     options["checks"] = Checks.only(*names) if names else Checks(

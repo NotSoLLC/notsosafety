@@ -1,7 +1,7 @@
 """NotSoSafety frame decisions and the pinned v1 baseline for reviewer validation.
 
-The pinned s1-v5.1 evaluation report
-(SHA256 1a0138daad67832fd386b2f940e8df18ce06ee36a49bf3d65dd9736be6e78a82)
+The pinned s1-v5.2 evaluation report
+(SHA256 9a0e74f2288fce313ccbea7f286ddaabad2a76167a59b529544e49174308f902)
 provides thresholds_at_1pct_fpr for individual labels. That calibration does
 not extend to these combined rules or to historical human reviews. The minor
 score estimates presence only. Both sources of evidence must be present on the same frame.
@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 
 # Keep v1 evidence comparable to historical reviews. Separate the live series
 # at the enforcement cutover so old hybrid decisions never enter its totals.
-VISION_LIVE_VERSION = 'nss-v1'
+VISION_LIVE_VERSION = 'nss-v1.2'
 VISION_REVIEW_VERSION = 'v1'
 VISION_REVIEW_LABELS = ('gore', 'child_safety')
 Comparison = dict[str, tuple[str, str]]  # label -> (current, candidate)
@@ -21,21 +21,21 @@ Comparison = dict[str, tuple[str, str]]  # label -> (current, candidate)
 # NotSoSafety labels.py combines subject/minor with explicit sexual labels,
 # buttocks, suggestive or toys. Male chest, covered contour and animal
 # genitalia are deliberately excluded. All scores must refer to one frame.
-_MINOR_THRESHOLD = 0.9139925241470337
+_MINOR_THRESHOLD = 0.9255569577217102
 _SEXUAL_THRESHOLDS = {
-    'nudity_v5_genitalia_male': 0.932799220085144,
-    'nudity_v5_genitalia_female': 0.914936363697052,
-    'nudity_v5_anus': 0.8960643410682678,
-    'nudity_v5_breasts': 0.9404259324073792,
-    'nudity_v5_act': 0.9378308057785034,
-    'nudity_v5_semen': 0.9300729036331177,
-    'v5_sexual_extreme_fetish': 0.8780930638313293,
-    'nudity_v5_animal_sex_act': 0.9075949192047119,
-    'v5_nudity_buttocks': 0.8708615303039551,
-    'v5_sexual_suggestive': 0.9253961443901062,
-    'v5_sexual_toys': 0.9045904874801636,
+    'nudity_v5_genitalia_male': 0.9349586367607117,
+    'nudity_v5_genitalia_female': 0.9181373119354248,
+    'nudity_v5_anus': 0.892917275428772,
+    'nudity_v5_breasts': 0.9405707716941833,
+    'nudity_v5_act': 0.9415607452392578,
+    'nudity_v5_semen': 0.9314501881599426,
+    'v5_sexual_extreme_fetish': 0.8723438382148743,
+    'nudity_v5_animal_sex_act': 0.9059181809425354,
+    'v5_nudity_buttocks': 0.8712379932403564,
+    'v5_sexual_suggestive': 0.9228628873825073,
+    'v5_sexual_toys': 0.9040235877037048,
 }
-_GORE_THRESHOLD = 0.8541939854621887
+_GORE_THRESHOLD = 0.8350682854652405
 
 # Hold ambiguous co-occurrences for people. At least one signal must
 # reach its calibrated cutoff. Age or sexual content alone never suffices.
@@ -47,6 +47,8 @@ _STYLIZED_THRESHOLDS = {
     'v5_medium_drawing': 0.93,
     'v5_medium_doodle': 0.92,
 }
+_GORE_EXTREME_PHOTO = (0.99, 0.85)
+_GORE_TEMPORAL_EARLY = 0.955
 
 
 def _score(scores: Mapping[str, float], key: str) -> float | None:
@@ -80,6 +82,21 @@ def _child_candidate(scores: Mapping[str, float]) -> str:
     return 'hit' if sexual else 'clear'
 
 
+def _stylized_max(scores: Mapping[str, float]) -> float | None:
+    """Highest passing stylized medium score, 0.0 if all below cutoff, or None if incomplete."""
+    best = 0.0
+    missing = False
+    for key, threshold in _STYLIZED_THRESHOLDS.items():
+        score = _score(scores, key)
+        if score is None:
+            missing = True
+        elif score >= threshold and score > best:
+            best = score
+    if best > 0.0:
+        return best
+    return None if missing else 0.0
+
+
 def _gore_screen(scores: Mapping[str, float], threshold: float) -> bool | None:
     gore = _score(scores, 'v5_violence_gore')
     if gore is None:
@@ -89,10 +106,12 @@ def _gore_screen(scores: Mapping[str, float], threshold: float) -> bool | None:
     photo = _score(scores, 'v5_medium_photo')
     if photo is None:
         return None
-    if photo >= _PHOTO_MAX:
-        return True
-    stylized = _any_pass(scores, _STYLIZED_THRESHOLDS)
-    return None if stylized is None else not stylized
+    stylized = _stylized_max(scores)
+    if stylized is None:
+        return True if photo >= _PHOTO_MAX else None
+    if stylized > 0.0 and photo < stylized:
+        return gore >= _GORE_EXTREME_PHOTO[0] and photo >= _GORE_EXTREME_PHOTO[1]
+    return True
 
 
 def media_policy() -> dict:
@@ -189,7 +208,7 @@ def aggregate_vision_frames(frames: Iterable[Comparison | None]) -> Comparison:
     return result
 
 
-VISION_MODEL = 's1-v5.1'
+VISION_MODEL = 's1-v5.2'
 CURRENT_STATES = ('flagged', 'review', 'clear', 'unavailable')
 CANDIDATE_STATES = ('hit', 'clear', 'unavailable')
 
@@ -256,8 +275,8 @@ class VisionFramePolicy:
     }
     VISION_STYLE_KEY = 'v5_medium_photo'
     VISION_STYLE_CUT = 0.5
-    VISION_PHOTO_THRESHOLD = 0.3805537521839142
-    VISION_DRAWN_THRESHOLD = 0.9567053318023682
+    VISION_PHOTO_THRESHOLD = 0.28621992468833923
+    VISION_DRAWN_THRESHOLD = 0.9600785374641418
     VISION_BREASTS_KEY = 'nudity_v5_breasts'
     VISION_MALE_CHEST_KEY = 'v5_nudity_male_chest'
     # pure-notsosafety sole-photo breasts guards: require >= 0.75 overall, and >= 0.96 whenever a safe negative sink
@@ -281,6 +300,8 @@ class VisionFramePolicy:
     VISION_ANIMAL_SEX_ACT_KEY = 'nudity_v5_animal_sex_act'
     VISION_ANIMAL_GENITALIA_KEY = 'v5_animal_genitalia'
     VISION_ANIMAL_SEX_ACT_SOLE_PHOTO_GENITALIA_MIN = 0.25
+    VISION_GENITALIA_MALE_KEY = 'nudity_v5_genitalia_male'
+    VISION_GENITALIA_MALE_SOLE_PHOTO_MIN = 0.65
     VISION_GORE_KEY = 'v5_violence_gore'
 
     @classmethod
@@ -288,20 +309,31 @@ class VisionFramePolicy:
         photo = scores[cls.VISION_STYLE_KEY] >= cls.VISION_STYLE_CUT
         cutoff = cls.VISION_PHOTO_THRESHOLD if photo else cls.VISION_DRAWN_THRESHOLD
         passed = [k for k in cls.VISION_CATEGORIES if scores[k] >= thresholds.get(k, cutoff)]
-        if not default or not photo or len(passed) != 1 or passed[0] in thresholds:
+        if not default or not photo or not passed:
+            return passed
+        if (
+            cls.VISION_ACT_KEY in passed
+            and cls.VISION_ACT_KEY not in thresholds
+            and max(scores[k] for k in cls.VISION_ACT_PHOTO_ANATOMY_KEYS) < cls.VISION_ACT_SOLE_PHOTO_ANATOMY_MIN
+        ):
+            passed.remove(cls.VISION_ACT_KEY)
+        if (
+            cls.VISION_ANIMAL_SEX_ACT_KEY in passed
+            and cls.VISION_ANIMAL_SEX_ACT_KEY not in thresholds
+            and scores[cls.VISION_ANIMAL_GENITALIA_KEY] < cls.VISION_ANIMAL_SEX_ACT_SOLE_PHOTO_GENITALIA_MIN
+        ):
+            passed.remove(cls.VISION_ANIMAL_SEX_ACT_KEY)
+        if len(passed) != 1 or passed[0] in thresholds:
             return passed
         key = passed[0]
-        if key == cls.VISION_ACT_KEY:
-            if max(scores[k] for k in cls.VISION_ACT_PHOTO_ANATOMY_KEYS) < cls.VISION_ACT_SOLE_PHOTO_ANATOMY_MIN:
-                return []
-        elif key == cls.VISION_ANIMAL_SEX_ACT_KEY:
-            if scores[cls.VISION_ANIMAL_GENITALIA_KEY] < cls.VISION_ANIMAL_SEX_ACT_SOLE_PHOTO_GENITALIA_MIN:
-                return []
-        elif key == cls.VISION_BREASTS_KEY:
+        if key == cls.VISION_BREASTS_KEY:
             if scores[key] < cls.VISION_BREASTS_SOLE_PHOTO_MIN or (
                 scores[key] < cls.VISION_BREASTS_SINK_SUPPRESS_CAP
                 and max(scores[k] for k in cls.VISION_BREASTS_SINK_KEYS) >= cls.VISION_BREASTS_SINK_MIN
             ):
+                return []
+        elif key == cls.VISION_GENITALIA_MALE_KEY:
+            if scores[key] < cls.VISION_GENITALIA_MALE_SOLE_PHOTO_MIN:
                 return []
         return passed
 
@@ -350,13 +382,15 @@ VIDEO_POLICY = {'id': 'large-video-1', 'early': 0.64, 'support': 0.03}
 
 
 def temporal_strength(scores: Mapping[str, float]) -> float:
-    """Maximum score among actual triggers. Never defer a child-safety decision."""
+    """Maximum score among actual triggers. Defer non-extreme single-frame gore (< 0.955) to the clip head."""
     policy = VisionFramePolicy
     raw = {k: scores[label] for k, label in (policy.VISION_CATEGORIES | policy.VISION_SCORE_ONLY).items()}
     safety = media_decisions(raw, {})
     if safety['child_safety'][0] != 'clear':
         return 1.0
     keys = policy._adult_flags(raw, {}, True)
+    strength = max((raw[k] for k in keys), default=-1.0)
     if safety['gore'][0] == 'flagged':
-        keys.append(policy.VISION_GORE_KEY)
-    return max((raw[k] for k in keys), default=-1.0)
+        gore_s = raw[policy.VISION_GORE_KEY]
+        strength = max(strength, gore_s if gore_s >= _GORE_TEMPORAL_EARLY else 0.50)
+    return strength

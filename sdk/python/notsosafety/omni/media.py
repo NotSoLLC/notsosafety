@@ -28,8 +28,8 @@ if TYPE_CHECKING:
     from PIL import Image
     from ..video import VideoMetadata
 
-_VISUAL = {"vision", "ocr", "qr_code", "flashing_epilepsy", "client_crasher", "oversized_image"}
-_FRAMES = {"vision", "ocr", "qr_code"}
+_VISUAL = {"image_matching", "vision", "ocr", "qr_code", "flashing_epilepsy", "client_crasher", "oversized_image"}
+_FRAMES = {"image_matching", "vision", "ocr", "qr_code"}
 _SOUND = {"audio_events", "audio_jumpscare", "whisper"}
 _MAX_FRAME_PIXELS = 128 * 1024 * 1024
 _OCR_MODELS = {

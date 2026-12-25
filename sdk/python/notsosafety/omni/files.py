@@ -303,9 +303,7 @@ class ClamAV:
             set_timeout()
             sock.sendall(b"z" + command + b"\0")
             if data is not None:
-                view = memoryview(data)
-                for offset in range(0, len(view), 65536):
-                    chunk = view[offset : offset + 65536]
+                for chunk in data:
                     set_timeout()
                     sock.sendall(len(chunk).to_bytes(4, "big"))
                     sock.sendall(chunk)
@@ -347,14 +345,18 @@ class ClamAV:
 
     def scan(self, data: bytes) -> dict:
         """Query the daemon version and stream the original bytes once."""
-        if not data or len(data) > self.max_bytes:
+        from .antivirus import _chunks
+        return self.scan_stream(_chunks(data), size=len(data))
+
+    def scan_stream(self, chunks, *, size):
+        if not size or size > self.max_bytes:
             return {"verdict": "incomplete", "limit": self.max_bytes,
-                    "reason": "input_size", "observed": len(data)}
+                    "reason": "input_size", "observed": size}
         deadline = time.monotonic() + self.timeout_s
         info = self._version(deadline)
         if "reason" in info:
             return info
-        response = self._request(b"INSTREAM", deadline, data)
+        response = self._request(b"INSTREAM", deadline, chunks)
         if response == "stream: OK":
             return {**info, "verdict": "clean"}
         if response.startswith("stream: ") and response.endswith(" FOUND"):
@@ -365,40 +367,9 @@ class ClamAV:
         return {**info, "reason": "daemon_error"}
 
 
-def scan_malware(data: bytes, provider=None):
-    """Invoke only the selected adapter. Never fall back or disclose exceptions."""
-    if provider is None:
-        provider = ClamAV()
-    failed = {"status": "error", "verdict": "incomplete"}
-    try:
-        result = getattr(provider, "scan", provider)(data)
-    except TimeoutError:
-        return {**failed, "reason": "timeout"}, []
-    except Exception:  # noqa: BLE001 - never reveal adapter exceptions or response bodies
-        return {**failed, "reason": "provider_error"}, []
-    if not isinstance(result, Mapping):
-        return {**failed, "reason": "invalid_response"}, []
-    verdict = result.get("verdict")
-    metadata = {
-        key: result[key]
-        for key in ("engine", "signatures", "signature_age_s", "limit", "observed")
-        if isinstance(result.get(key), (int, float, str))
-    }
-    if verdict == "malicious":
-        names = result.get("matches", [])
-        if isinstance(names, (list, tuple)):
-            metadata["matches"] = [
-                s for s in names[:32] if isinstance(s, str) and re.fullmatch(r"[\w.-]{1,128}", s)
-            ]
-        return {"status": "ran", "verdict": verdict, **metadata}, [
-            {"label": "malware/detected", "source": "malware", "action": "block"}
-        ]
-    if verdict == "clean" and result.get("status", "ran") == "ran" and not result.get("reason"):
-        return {"status": "ran", "verdict": verdict, **metadata}, []
-    reason = result.get("reason")
-    if not isinstance(reason, str) or not re.fullmatch("[a-z_]{1,64}", reason):
-        reason = "unknown_coverage"
-    return {**failed, **metadata, "reason": reason}, []
+def scan_malware(data, provider=None):
+    from .antivirus import scan
+    return scan(data, provider, spool=isinstance(data, _Spool))
 
 
 def check_links(sources: Iterable[dict], provider, *, max_urls=128, timeout_s=2.0, impersonation=False):

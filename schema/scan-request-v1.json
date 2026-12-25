@@ -42,7 +42,7 @@
       ]
     },
     "disable": {
-      "type": "array", "items": {"enum": ["audio", "hazards", "vision", "text", "audio_events", "ocr", "whisper", "file_safety", "malware", "links", "documents", "secrets", "impersonation", "client_crasher", "oversized_image", "flashing_epilepsy", "qr_code", "audio_jumpscare", "qr_text"]}
+      "type": "array", "items": {"enum": ["audio", "hazards", "vision", "text", "audio_events", "ocr", "whisper", "file_safety", "malware", "image_matching", "links", "documents", "secrets", "impersonation", "client_crasher", "oversized_image", "flashing_epilepsy", "qr_code", "audio_jumpscare", "qr_text"]}
     },
     "input": {
       "type": "object",

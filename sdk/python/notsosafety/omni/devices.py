@@ -548,7 +548,7 @@ class Devices:
                 graph = spec["files"].get(f"onnx/{name}", {})
                 if row["stage"] == stage and row["sha256"] == graph.get("sha256"):
                     if row.get("coreml_partition"):
-                        return default
+                        return name.removesuffix(".onnx").rsplit(".", 1)[-1]
                     device = row["device"]
         return _provider_precision(device, stage, default, accelerated)
 
@@ -561,6 +561,8 @@ class Devices:
         for spec in MANIFEST["models"].values():
             if f"onnx/{path.name}" in spec["files"]:
                 precision = spec["precision"]
+                if precision == "fp16":
+                    return None
                 cpu = path.with_name(path.name.removesuffix("fp16.onnx") + precision + ".onnx")
                 return cpu, precision, spec["files"][f"onnx/{cpu.name}"]
         raise DeviceError(f"{family}: missing pinned CPU fallback")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import time
+import warnings
 from collections.abc import Mapping
 from concurrent.futures import CancelledError, Future
 from contextvars import copy_context
@@ -13,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from io import BytesIO
 from threading import Event
 
+from . import antivirus, matching
 from .artifacts import MANIFEST, Artifacts, resolve_sizes
 from .batching import Batching, Collector, ScanLane
 from .checks import Checks, families
@@ -70,6 +72,9 @@ class _Request:
     dispatch_wait: float = 0.0
 
 
+_UNSET = object()
+
+
 class Scanner:
     """One reusable local scanner. Models are provisioned on first use."""
 
@@ -93,7 +98,8 @@ class Scanner:
         network="local",
         threads=2,
         link_provider=None,
-        malware_provider=None,
+        malware_provider=_UNSET,
+        image_matchers=None,
         file_limits=None,
         return_downscaled_media=False,
         downscale=None,
@@ -124,11 +130,25 @@ class Scanner:
             link_provider is None or (isinstance(link_provider, str) and link_provider == "local")
         ):
             link_provider = ReputationDatabase(database_path(cache_dir))
+        self.image_matchers = matching.configure(image_matchers, self.checks.enabled, self.network)
+        self.file_limits = file_limits if file_limits is not None else FileLimits()
+        if not isinstance(self.file_limits, FileLimits):
+            raise TypeError("file_limits must be FileLimits")
+        if malware_provider is _UNSET:
+            malware_provider = None
+            if "malware" in self.checks.enabled:
+                warnings.warn(
+                    "Implicit ClamAV selection is deprecated. Supply malware_provider=ClamAV() "
+                    "or choose another antivirus provider.", DeprecationWarning, stacklevel=2,
+                )
+                malware_provider = ClamAV(max_bytes=self.file_limits.max_input_bytes)
+        elif malware_provider is None and "malware" in self.checks.enabled:
+            raise ValueError("Select a malware_provider or disable the malware check")
         # A user callback can perform arbitrary I/O. Require explicit permission even
         # for an adapter the operator expects to be local.
         if self.network != "connected" and (
             (link_provider is not None and type(link_provider) not in (dict, ReputationDatabase))
-            or (malware_provider is not None and type(malware_provider) is not ClamAV)
+            or (malware_provider is not None and type(malware_provider) not in (ClamAV, antivirus.AntivirusSocket))
             or transcriber is not None
         ):
             raise ValueError("Custom providers require network='connected'")
@@ -142,7 +162,7 @@ class Scanner:
         if malware_provider is not None:
             if "malware" not in self.checks.enabled:
                 raise ValueError("malware_provider requires malware=True")
-            if not callable(getattr(malware_provider, "scan", malware_provider)):
+            if not antivirus.streaming(malware_provider) and not callable(getattr(malware_provider, "scan", malware_provider)):
                 raise TypeError("Expected a malware scan adapter")
         if type(threads) is not int or threads < 1:
             raise ValueError("threads must be a positive integer")
@@ -171,12 +191,7 @@ class Scanner:
         )
         self.device = self.devices.requested
         self.link_provider = dict(link_provider) if isinstance(link_provider, Mapping) else link_provider
-        self.file_limits = file_limits if file_limits is not None else FileLimits()
-        if not isinstance(self.file_limits, FileLimits):
-            raise TypeError("file_limits must be FileLimits")
         self.malware_provider = malware_provider
-        if "malware" in self.checks.enabled and malware_provider is None:
-            self.malware_provider = ClamAV(max_bytes=self.file_limits.max_input_bytes)
         if type(return_downscaled_media) is not bool:
             raise TypeError("return_downscaled_media must be a boolean")
         self.return_downscaled_media = return_downscaled_media
@@ -252,7 +267,8 @@ class Scanner:
                 }
                 if self.devices.choice(name) == "auto" and spec["precision"] == "fp16":
                     cpu = MANIFEST["models"][f"{name}-{spec['size']}"]
-                    info[stage]["fallback_precision"] = cpu["precision"]
+                    if cpu["precision"] != spec["precision"]:
+                        info[stage]["fallback_precision"] = cpu["precision"]
         return info
 
     def _open(self):
@@ -312,6 +328,7 @@ class Scanner:
             "requested_device": deepcopy(self.device),
             **({"censor_model": self._censor.describe()} if self._censor and "text" in enabled else {}),
             "checks": sorted(enabled),
+            **({"image_matchers": sorted(self.image_matchers)} if "image_matching" in enabled else {}),
             "censor": sorted(self._masking.selected) if "text" in enabled else [],
             "local_files_only": self._artifacts.offline,
         }
@@ -329,7 +346,7 @@ class Scanner:
             if kind != "file":
                 enabled -= {"documents"}
             if kind not in {"image", "video", "animation"} and "documents" not in enabled:
-                enabled -= {"vision", "ocr", "qr_code", "qr_text", "client_crasher"}
+                enabled -= {"vision", "image_matching", "ocr", "qr_code", "qr_text", "client_crasher"}
             if kind != "image":
                 enabled -= {"oversized_image"}
             if kind not in {"video", "animation"}:
@@ -358,8 +375,12 @@ class Scanner:
                 checks["links"] = {"ready": self.link_provider.status()["ready"]}
             except (sqlite3.Error, OSError):
                 checks["links"] = {"ready": False, "reason": "database_unavailable"}
-        if isinstance(self.malware_provider, ClamAV):
+        if type(self.malware_provider) is ClamAV:
             checks["malware"] = self.malware_provider.readiness()
+        elif self.malware_provider is not None:
+            health = antivirus.readiness(self.malware_provider)
+            if health is not None:
+                checks["malware"] = health
         return {"ready": all(row["ready"] for row in checks.values()), "checks": checks}
 
     def prefetch(self):

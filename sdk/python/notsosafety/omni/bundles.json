@@ -28,104 +28,104 @@
   "models": {
     "vision-nano": {
       "repo": "NotSoCompany/notsosafety-vision-nano",
-      "revision": "d9f4a1e203301afd8c2fec8b3614bf79280cd66a",
-      "precision": "int8",
+      "revision": "b18fef08e4c0de8ec87cf0e3e38a2af0a2799f76",
+      "precision": "fp16",
       "files": {
         "onnx/notsosafety-vision-nano.json": {
-          "size": 6284,
-          "sha256": "737fba747f998547546dea94e04afecffd503bfafe9d2777a6447c181f5e2e0f"
+          "size": 6275,
+          "sha256": "d19a4f4ce4d18a87347cab9dd17bb16543bb1648e568c692497d318c71a762da"
         },
         "onnx/notsosafety-vision-nano.int8.onnx": {
-          "size": 5475394,
-          "sha256": "3abcf8e732ba70ea9685239079fecc72ea19e55989165fb888007e760c99d371"
+          "size": 5475391,
+          "sha256": "1112c9a734f3ebf63df724818f6ae2e814c29f8347b8c2f99384fc7ca412a8cc"
         },
         "onnx/notsosafety-vision-nano.fp16.onnx": {
           "size": 10200625,
-          "sha256": "f5e9e6a4cd312119396c9e0755edfcdef6d0a941b3506e8cbffc1981c4bcdeba"
+          "sha256": "c001d8f2b00fe6e453ed452c83de744cc68b948da52874ca0296e85138cb9c7c"
         }
       }
     },
     "vision-small": {
       "repo": "NotSoCompany/notsosafety-vision-small",
-      "revision": "001a9fefa40f47857cd2ee31e4cfefd6e9e313f7",
+      "revision": "ada246be334c88ed68efa75c2552ac2f244753dd",
       "precision": "int8",
       "files": {
         "onnx/notsosafety-vision-small.json": {
-          "size": 10814,
-          "sha256": "e908d0cf36444350f727e00bc409b77a18c20b924a91976579ef5d6891e5ef03"
+          "size": 10709,
+          "sha256": "bbcace41e57145914c5b1e63b27051b054d55eaf4d7e8dd175aed5e33bf6a180"
         },
         "onnx/notsosafety-vision-small.int8.onnx": {
           "size": 106741749,
-          "sha256": "38a81cf932ece71144779767c4da5e2c9c68951e06be984ce0f5734af8d602a7"
+          "sha256": "67f9ef1542993d41330812685106631a168ae27dc03af8dda3cdb52e64f19880"
         },
         "onnx/notsosafety-vision-small.fp16.onnx": {
           "size": 187167986,
-          "sha256": "e1b511d6caddcc04f9a91ef1d96827624904799d17c9f274a48410e943489bc8"
+          "sha256": "d6b13ae4146ac4e3c9913403507b1d7bbf7fdce6b517bf12b72afadfd942c76a"
         }
       }
     },
     "vision-large": {
       "repo": "NotSoCompany/notsosafety-vision-large",
-      "revision": "5f6281b8a7bd7fef1bbf2c232a2cfacf7f188372",
+      "revision": "86a6f4642c308c362d2944102d020da25fd759d0",
       "precision": "int8",
       "files": {
         "onnx/notsosafety-vision-large.json": {
-          "size": 10812,
-          "sha256": "7dbcba5f6fe24698692c6bcd3a623486b8798a6f737d37c3bdb8d414fc1b96d5"
+          "size": 10804,
+          "sha256": "ac3b5af3549f124bc60627c9412b487e80a45a7d20bc741e6c2500951c8793f0"
         },
         "onnx/notsosafety-vision-large.int8.onnx": {
           "size": 467138836,
-          "sha256": "d5169f43e6fe89f39b873952a447e6544480ee7079019a531a553d7b32b13e84"
+          "sha256": "d43bb5337e7fa37fa982dc08e54ca8288339967b2b1b9369b8ea99f9938de8c4"
         },
         "onnx/notsosafety-vision-large.fp16.onnx": {
           "size": 859218113,
-          "sha256": "585530884c556f4f126db07777dd2eb65dd3b54176648e06316baa073c6c7e58"
+          "sha256": "78d51843152f2ea8872c3c6fdcecc91f3567f3a0e608d9d4b189c2042f90d896"
         }
       }
     },
     "text-small": {
       "repo": "NotSoCompany/notsosafety-text-small",
-      "revision": "17bb1b283f7d96abe9a0a1518a5a144222f17bee",
+      "revision": "61a32a90eb5c8296c059de5dbc71fb0ead941b17",
       "precision": "int8",
       "files": {
         "onnx/notsosafety-text-small.json": {
-          "size": 4769,
-          "sha256": "e03fe41ce3461311823c94deee3749bb96ff208c4a51b05aacbe9b73581a27bf"
+          "size": 4781,
+          "sha256": "8c446a4d08337c0106f5affc53d6770a5e1d7627ac2cf7c58c6430c488ac3a3c"
         },
         "onnx/tokenizer.json": {
-          "size": 37445793,
-          "sha256": "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
+          "size": 34363287,
+          "sha256": "6b99d3bf966298a637beb18cdd0ff760c73cc6e77bf5d354fd1ce14dd164f0ff"
         },
         "onnx/notsosafety-text-small.int8.onnx": {
           "size": 437474152,
-          "sha256": "bae5d31d082ef5722e5dbe3035c3c410dfc14610a7b1b294cbdb39ae2aa67bc4"
+          "sha256": "3b9804da68ff9fa249f8e6bdfcf18dde554b824684ce80ca1c04a8555569b8cc"
         },
         "onnx/notsosafety-text-small.fp16.onnx": {
           "size": 281830520,
-          "sha256": "309a55277200a2f89669c535c395aa98f194c50efba6acdacacb69fb8a638212"
+          "sha256": "1768f07f82e0bdc07d4faf13a2742c1eb7a5bd488acf7a27a9d7c49d4a1834fa"
         }
       }
     },
     "text-base": {
       "repo": "NotSoCompany/notsosafety-text-base",
-      "revision": "66b3b2af743c1a792fc1991328b712ba2b80750c",
+      "revision": "8c9f4319b2c4438679ee054e227440ede8457298",
       "precision": "int8",
       "files": {
         "onnx/notsosafety-text-base.json": {
-          "size": 4786,
-          "sha256": "1fc42f598e1026e3a263d0a7567412d4a80092d94e2789ac9bc1bfae4059f252"
+          "size": 4756,
+          "sha256": "839c569ccc84166f661620054d4a307da0d90c92a1dbcc08a0575703226585dd"
         },
         "onnx/tokenizer.json": {
-          "size": 37445793,
-          "sha256": "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
+          "size": 34363287,
+          "sha256": "6b99d3bf966298a637beb18cdd0ff760c73cc6e77bf5d354fd1ce14dd164f0ff"
         },
         "onnx/notsosafety-text-base.int8.onnx": {
           "size": 901169644,
-          "sha256": "b844b45645970d1fd00aee4c58f8ea5673e8da58b1cebdf6fbe6de7b4fcd3388"
+          "sha256": "7d1ca50f857bbe0ab8f33e2c489e0febbd34cbfbc5717f681b81d932845e24a9"
         },
         "onnx/notsosafety-text-base.fp16.onnx": {
           "size": 614800850,
-          "sha256": "a557183caeaf4f543b91c4a2f194b0ef52cfb263a60afcfb8eb02679861690d9"
+          "sha256": "8faed9b9b54e4844c3254bcb55d8c10f538afcb7e406f65543dfd11e019152ed"
         }
       }
     },
