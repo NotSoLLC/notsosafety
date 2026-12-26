@@ -3,7 +3,9 @@
 import argparse
 import asyncio
 import json
+import os
 import socket
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -40,11 +42,11 @@ def test_explicit_choice_and_compatibility(monkeypatch):
         assert scanner.scan(b"test").decision == "incomplete"
 
 
-def test_local_adapter_selection(tmp_path):
+def test_local_adapter_selection():
     parser = argparse.ArgumentParser()
     parser.add_argument("--offline", action="store_true")
     security_arguments(parser)
-    path = str(tmp_path / "av.sock")
+    path = "/tmp/notsosafety-missing-av.sock"
     opts = security_options(parser.parse_args(["--antivirus-socket", path, "--offline"]))
     assert type(opts["malware_provider"]) is AntivirusSocket
     with Scanner(**opts) as scanner:
@@ -127,36 +129,39 @@ def test_stream_provider_and_errors(tmp_path):
 
 
 @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="Needs Unix sockets")
-def test_offline_antivirus_socket(tmp_path):
-    path = str(tmp_path / "av.sock")
-    data = b"test" * 20_000
-    replies = [{"ready": True}, {"verdict": "clean", "scanned": len(data)},
-               {"verdict": "clean", "scanned": 1}, {"verdict": "malicious"}, {"verdict": "unknown"}]
+def test_offline_antivirus_socket():
+    # Keep the Unix socket path under macOS's 104-byte sun_path limit.
+    base = "/tmp" if os.path.isdir("/tmp") else None
+    with tempfile.TemporaryDirectory(dir=base, prefix="nss-") as folder:
+        path = os.path.join(folder, "av.sock")
+        data = b"test" * 20_000
+        replies = [{"ready": True}, {"verdict": "clean", "scanned": len(data)},
+                   {"verdict": "clean", "scanned": 1}, {"verdict": "malicious"}, {"verdict": "unknown"}]
 
-    def serve(listener):
-        for reply in replies:
-            conn, _ = listener.accept()
-            with conn, conn.makefile("rb") as stream:
-                header = json.loads(stream.readline())
-                if "ready" in reply:
-                    assert header == {"operation": "ready"}
-                else:
-                    assert header == {"operation": "scan", "size": len(data)}
-                    assert stream.read(header["size"]) == data
-                conn.sendall(json.dumps(reply).encode() + b"\n")
+        def serve(listener):
+            for reply in replies:
+                conn, _ = listener.accept()
+                with conn, conn.makefile("rb") as stream:
+                    header = json.loads(stream.readline())
+                    if "ready" in reply:
+                        assert header == {"operation": "ready"}
+                    else:
+                        assert header == {"operation": "scan", "size": len(data)}
+                        assert stream.read(header["size"]) == data
+                    conn.sendall(json.dumps(reply).encode() + b"\n")
 
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, ThreadPoolExecutor(1) as pool:
-        listener.settimeout(4)
-        listener.bind(path)
-        listener.listen()
-        future = pool.submit(serve, listener)
-        with av(AntivirusSocket(path, timeout_s=2), network="offline") as scanner:
-            assert scanner.readiness()["ready"]
-            assert scanner.scan(data).decision == "clear"
-            assert scanner.scan(data).decision == "incomplete"
-            assert scanner.scan(data).decision == "block"
-            assert scanner.scan(data).decision == "incomplete"
-        future.result()
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, ThreadPoolExecutor(1) as pool:
+            listener.settimeout(4)
+            listener.bind(path)
+            listener.listen()
+            future = pool.submit(serve, listener)
+            with av(AntivirusSocket(path, timeout_s=2), network="offline") as scanner:
+                assert scanner.readiness()["ready"]
+                assert scanner.scan(data).decision == "clear"
+                assert scanner.scan(data).decision == "incomplete"
+                assert scanner.scan(data).decision == "block"
+                assert scanner.scan(data).decision == "incomplete"
+            future.result()
 
 
 def test_stream_upload_uses_configured_provider(tmp_path):

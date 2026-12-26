@@ -20,14 +20,14 @@ def _parse_security(argv):
 
 
 def test_security_provider_tuning_and_matchers(tmp_path, monkeypatch):
-    sock = str(tmp_path / "clamd.ctl")
+    sock = "/run/notsosafety/clamd.ctl"
     opts = _parse_security(
         ["--clamav-socket", sock, "--clamav-max-bytes", "2000000000", "--clamav-timeout", "450", "--offline"]
     )
     assert opts["malware_provider"] == ClamAV(socket_path=sock, max_bytes=2_000_000_000, timeout_s=450.0)
     assert "malware" in opts["checks"].enabled
 
-    av_sock = str(tmp_path / "av.sock")
+    av_sock = "/run/notsosafety/av.sock"
     av_opts = _parse_security(["--antivirus-socket", av_sock, "--antivirus-timeout", "180", "--offline"])
     assert av_opts["malware_provider"] == AntivirusSocket(av_sock, timeout_s=180.0)
 
