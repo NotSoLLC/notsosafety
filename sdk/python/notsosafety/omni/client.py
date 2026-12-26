@@ -609,8 +609,13 @@ class Scanner:
                 entry.neural = bool(self._censor and job.masking.neural)
                 try:
                     sampling = job.sampling
-                    if job.return_downscaled_image:
-                        sampling = {**sampling, "return_downscaled_image": True, "downscale": job.downscale}
+                    if job.return_downscaled_image or job.return_downscaled_video:
+                        sampling = {
+                            **sampling,
+                            "return_downscaled_image": job.return_downscaled_image,
+                            "return_downscaled_video": job.return_downscaled_video,
+                            "downscale": job.downscale,
+                        }
                     entry.collect(job.data, job.text, job.filename, job.mime_type, sampling)
                 except CancelledError:
                     if not entry.stopped:

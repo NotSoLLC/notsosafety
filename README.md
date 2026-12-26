@@ -28,7 +28,7 @@ The [CI workflow](.github/workflows/ci.yml) targets Linux, Windows and macOS. Th
 | Component | Minimum runtime | CI targets | Install |
 | --- | --- | --- | --- |
 | Local Python scanner and CLI | Python 3.10 | 3.10, 3.11, 3.12, 3.13 | `text` for text alone or `standard` for CPU scans |
-| Self-hosted HTTP API | Python 3.10 | 3.10, 3.11, 3.12, 3.13 | `standard,server` for CPU inference |
+| Self-hosted HTTP API | Python 3.10 or Docker | 3.10, 3.11, 3.12, 3.13 | `standard,server` or `ghcr.io/notsollc/notsosafety:0.1.0rc1` |
 | Python HTTP client | Python 3.10 | 3.10, 3.11, 3.12, 3.13 | Base package without extras |
 | Node.js HTTP client | Node.js 20.3 | 20, 22, 24 | npm package with TypeScript declarations |
 

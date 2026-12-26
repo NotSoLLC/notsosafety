@@ -1,6 +1,20 @@
 # Signed reputation updates
 
-Use an operator-controlled publisher to convert [PhishDestroy's curated primary list](https://github.com/phishdestroy/destroylist) and [your reviewed entries](../server/intelligence/curated.json) into a signed release. The installer updates SQLite separately. The scanner only reads SQLite. Installing the SDK starts no downloads or background jobs.
+Use a signed static feed to keep local SQLite reputation lookups up to date without sending submitted URLs over the network. The scanner only reads SQLite. Installing the SDK starts no downloads or background jobs.
+
+## Sync from the official feed
+
+Once the official feed at `https://feeds.notsosafety.com` is live, sync directly into SQLite with one command (using the main `ghcr.io/notsollc/notsosafety` image or `notsosafety[links]`):
+
+```sh
+notsosafety intelligence sync --reputation-db reputation.sqlite3 --interval 300
+```
+
+Set `NOTSOSAFETY_INTEL_PUBLIC_KEY` (or pass `--public-key`) to override or supply a pinned 64-hex Ed25519 public key, and pass `--url` to point at your own signed static feed.
+
+## Self-host your own publisher
+
+You can also run your own publisher to convert [PhishDestroy's curated primary list](https://github.com/phishdestroy/destroylist) and [your reviewed entries](../server/intelligence/curated.json) into a signed release. The installer updates SQLite separately.
 
 ## What goes over the network
 

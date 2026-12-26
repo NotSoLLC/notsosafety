@@ -6,6 +6,7 @@ the final decision. Raw media and strings stay in the intermediate objects here.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import math
@@ -72,6 +73,9 @@ class MediaResult:
     flashing_duration_s: float = 0.0
     motion_metadata: VideoMetadata | None = None
     image_output: bool = False
+    precomputed_vision: tuple[dict[str, float], ...] | None = field(default=None, repr=False)
+    temporal_evidence: dict | None = field(default=None, repr=False)
+    decode_backend: str = "cpu"
 
     def fail(self, names, reason: str) -> None:
         for name in names:
@@ -242,9 +246,89 @@ class Media:
                 result.fail({"qr_code"}, "qr_decode_failed")
         return Frame(sample.index, sample.timestamp_s, sample.image, text, qr, alpha, sample.jpeg_options)
 
-    def _read_visual(self, source, checks, result, options, cancelled):
+    def _try_native_video(
+        self, source, checks, result, options, cancelled, vision_backend, *, return_downscaled_video=False
+    ):
+        from PIL import Image
         from .. import video
 
+        if (
+            result.kind != "video"
+            or vision_backend is None
+            or not callable(getattr(vision_backend, "decode_video_for_scan", None))
+            or return_downscaled_video
+            or options.get("fps") is not None
+            or options.get("min_frames") is not None
+            or "scene_threshold" in options
+        ):
+            return False
+        need_frames = checks & _FRAMES
+        nv = vision_backend.decode_video_for_scan(
+            source,
+            max_frames=options.get("max_frames") or 120,
+            score="vision" in checks,
+            stop_on_flag=False,
+            temporal="vision" in checks,
+        )
+        if not isinstance(nv, dict):
+            return False
+        if "client_crasher" in checks:
+            result.coverage["client_crasher"] = "ran"
+        crasher_reasons = nv.get("crasher_reasons")
+        if crasher_reasons:
+            result.hazards[video.CRASHER_HAZARD_LABEL] = {"reasons": list(crasher_reasons)}
+            result.fail(checks - {"client_crasher", "oversized_image"}, "unsafe_or_malformed_media")
+            return True
+        frames_b64 = nv.get("frames_b64")
+        timestamps = nv.get("timestamps_s")
+        if not isinstance(frames_b64, list) or not frames_b64 or not isinstance(timestamps, list) or len(timestamps) != len(frames_b64):
+            return False
+        if any(item is None for item in frames_b64):
+            return False
+        result.decode_backend = str(nv.get("decode_backend") or "nvdec")
+        result.duration_s = float(timestamps[-1]) if timestamps else 0.0
+        raw_fl = nv.get("flashing")
+        if "flashing_epilepsy" in checks and isinstance(raw_fl, dict):
+            result.coverage["flashing_epilepsy"] = "ran"
+            analyzed = float(raw_fl.get("analyzed_duration_s", result.duration_s))
+            result.flashing_duration_s = analyzed
+            if raw_fl.get("triggered"):
+                result.hazards[video.FLASHING_HAZARD_LABEL] = {
+                    "timestamp_s": float(raw_fl.get("worst_window_start_s", 0.0)),
+                    "flashes_per_second": float(
+                        max(raw_fl.get("max_flashes_per_sec", 0.0), raw_fl.get("max_red_flashes_per_sec", 0.0))
+                    ),
+                }
+        for name in need_frames:
+            result.coverage[name] = "ran"
+        decoded = []
+        for idx, (encoded, ts) in enumerate(zip(frames_b64, timestamps, strict=True)):
+            if cancelled is not None and cancelled.is_set():
+                raise CancelledError
+            with Image.open(io.BytesIO(base64.b64decode(encoded))) as img:
+                rgb = img.convert("RGB")
+            sample = Frame(idx, float(ts), rgb)
+            decoded.append(self._frame(sample, checks, result))
+        result.frames = tuple(decoded)
+        raw_vr = nv.get("vision_results")
+        if "vision" in checks and isinstance(raw_vr, list) and len(raw_vr) == len(decoded):
+            if all(isinstance(row, dict) and isinstance(row.get("scores"), dict) for row in raw_vr):
+                result.precomputed_vision = tuple(row["scores"] for row in raw_vr)
+                evidence = raw_vr[0].get("video_evidence")
+                if isinstance(evidence, dict):
+                    result.temporal_evidence = evidence
+        return True
+
+    def _read_visual(
+        self, source, checks, result, options, cancelled, vision_backend=None, *, return_downscaled_video=False
+    ):
+        from .. import video
+
+        if self._try_native_video(
+            source, checks, result, options, cancelled, vision_backend,
+            return_downscaled_video=return_downscaled_video,
+        ):
+            return
         if result.kind == "video" and (
             not shutil.which("ffprobe")
             or (checks - {"client_crasher"} and not shutil.which("ffmpeg"))
@@ -326,8 +410,10 @@ class Media:
         max_frames: int | None = None,
         scene_threshold=...,
         return_downscaled_image=False,
+        return_downscaled_video=False,
         downscale=DEFAULT_DOWNSCALE,
         cancelled=None,
+        vision_backend=None,
     ) -> MediaResult:
         """Read a stable byte snapshot, sharing a seekable source across video consumers."""
         result = MediaResult(kind)
@@ -369,7 +455,11 @@ class Media:
                 raise CancelledError
             if visual:
                 try:
-                    self._read_visual(source, visual, result, options, cancelled)
+                    self._read_visual(
+                        source, visual, result, options, cancelled,
+                        vision_backend=vision_backend,
+                        return_downscaled_video=return_downscaled_video,
+                    )
                 except (ValueError, CancelledError):
                     raise
                 except ImportError:

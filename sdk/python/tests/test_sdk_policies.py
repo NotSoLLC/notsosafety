@@ -47,12 +47,13 @@ def test_every_preset_source_and_threshold(vision, text, audio):
                 for policy, cut in zip(policies, cuts, strict=True):
                     assert policy.action(label) == policies[0].action(label)
                     assert policy._cut(label, source, style)[:2] == (cut, "preset")
-                    # Exercise both sides of the exact boundary. The four guarded
+                    # Exercise both sides of the exact boundary. The five guarded
                     # explicit categories have separate evidence requirements.
                     if label in {
                         "vision/sexual/extreme_fetish",
                         "vision/sexual/act",
                         "vision/nudity/breasts",
+                        "vision/nudity/genitalia_male",
                         "vision/animal/sex_act",
                     }:
                         continue

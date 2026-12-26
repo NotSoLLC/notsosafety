@@ -13,6 +13,8 @@ from pathlib import Path
 from .reputation import ACTIONS, MANAGED, _digest, _schema
 
 FORMAT = "notsosafety/intelligence/1"
+OFFICIAL_FEED_URL = "https://feeds.notsosafety.com"
+OFFICIAL_PUBLIC_KEY = "33275495148b87dd43207efacbc281672d4c05a036a17a99030d4617f62d6788"
 PARTS = 32
 LIFETIME = 86400
 MANIFEST_LIMIT = 32768

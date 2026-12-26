@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
 from pathlib import Path
+
+from .intelligence import OFFICIAL_FEED_URL, OFFICIAL_PUBLIC_KEY
 
 
 def add_commands(parent):
@@ -43,9 +46,12 @@ def add_commands(parent):
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8090)
     sync = operations.add_parser("sync", help="Verify and install a signed release")
-    source = sync.add_mutually_exclusive_group(required=True)
+    source = sync.add_mutually_exclusive_group(required=False)
     source.add_argument("--directory", type=Path)
-    source.add_argument("--url", help="Trusted HTTPS service base URL")
+    source.add_argument(
+        "--url",
+        help=f"Trusted HTTPS service base URL (default: {OFFICIAL_FEED_URL})",
+    )
     verify = operations.add_parser(
         "verify", help="Check the installed database against its signature offline"
     )
@@ -55,8 +61,7 @@ def add_commands(parent):
     for command in (sync, serve, verify):
         command.add_argument(
             "--public-key",
-            required=True,
-            help="Pinned Ed25519 public key in hexadecimal",
+            help="Pinned Ed25519 public key in hexadecimal (defaults to NOTSOSAFETY_INTEL_PUBLIC_KEY or built-in official pin)",
         )
     for command in (publish, sync):
         command.add_argument(
@@ -136,16 +141,24 @@ def create_distribution(directory, public_key):
     return app
 
 
+def _resolve_pin(args):
+    pin = getattr(args, "public_key", None)
+    if pin is None:
+        pin = os.environ.get("NOTSOSAFETY_INTEL_PUBLIC_KEY") or OFFICIAL_PUBLIC_KEY
+    return pin
+
+
 def _once(args):
     if args.operation == "keygen":
         from .intel_publisher import generate_key
 
         return {"public_key": generate_key(args.private_key)}
+    pin = _resolve_pin(args)
     if args.operation == "serve":
         import uvicorn
 
         uvicorn.run(
-            create_distribution(args.directory, args.public_key),
+            create_distribution(args.directory, pin),
             host=args.host,
             port=args.port,
             access_log=False,
@@ -167,26 +180,33 @@ def _once(args):
 
     database = ReputationDatabase(args.reputation_db or database_path(args.cache_dir))
     if args.operation == "verify":
-        return verify_database(database, args.public_key)
+        return verify_database(database, pin)
+    url = args.url if args.directory is None else None
+    if args.directory is None and url is None:
+        url = OFFICIAL_FEED_URL
     return synchronize(
         database,
-        public_key=args.public_key,
+        public_key=pin,
         network=args.network,
         directory=args.directory,
-        url=args.url,
+        url=url,
     )
 
 
 def run(args):
     interval = getattr(args, "interval", None)
+    pin = _resolve_pin(args) if hasattr(args, "public_key") else None
+    uses_url = (
+        args.operation == "sync" and args.directory is None
+    ) or bool(getattr(args, "url", None))
     if (
         interval is not None
         and (not 300 <= interval <= 43200 or getattr(args, "approve_change", False))
         or (getattr(args, "phishdestroy", False) and args.network != "connected")
-        or (getattr(args, "url", None) and args.network == "offline")
+        or (uses_url and args.network == "offline")
         or (
             hasattr(args, "public_key")
-            and not re.fullmatch("[0-9a-f]{64}", args.public_key)
+            and (not isinstance(pin, str) or not re.fullmatch("[0-9a-f]{64}", pin))
         )
     ):
         print(

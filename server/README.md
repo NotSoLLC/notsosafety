@@ -33,7 +33,18 @@ cargo clean --manifest-path "$gpu/native/Cargo.toml" --target-dir "$target"
 export NOTSOSAFETY_HYBRID_WORKERS=1 NOTSOSAFETY_NVDEC_WORKERS=2
 ```
 
-Create one backend per GPU process. Give the two route groups independent secrets. Keep the service on a private interface and run one ASGI process per model instance.
+You can also run the Native Large backend directly from `notsosafety-server` without a custom wrapper script:
+
+```sh
+export NOTSOSAFETY_API_KEY="replace-with-your-token"
+notsosafety-server --model small --vision large --offline --cache-dir "$MODEL_CACHE" \
+  --native-vision-dir "$VISION_MODEL_DIR" --temporal-model-dir "$VIDEO_MODEL_DIR" \
+  --require-acceleration --spool-dir "$UPLOAD_DIR" --warmup
+```
+
+Set `NOTSOSAFETY_VISION_API_KEY` to a second distinct bearer token to also enable the `/score`, `/score-animation`, `/decode-video`, `/metrics` and `/diagnostics/timings` routes alongside `/v1/*`.
+
+Or create one backend per GPU process from Python. Give the two route groups independent secrets. Keep the service on a private interface and run one ASGI process per model instance.
 
 ```python
 import os
@@ -61,7 +72,41 @@ app = create_app(scanner, api_key=os.environ["FILE_KEY"], vision_api_key=os.envi
 
 The ASGI lifespan closes the scanner and model. If using the backend directly, call `vision.close()` once requests have finished.
 
-## Build a container
+## Run a prebuilt container
+
+Prebuilt images are published to GitHub Container Registry from the reviewed Python wheel, without model weights bundled:
+
+| Image tag | Platforms | Contents |
+| --- | --- | --- |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc1` (`-cpu`) | `linux/amd64`, `linux/arm64` | Default CPU ONNX Runtime server with FFmpeg |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc1-cuda` | `linux/amd64` | ONNX Runtime CUDA server (starts on CPU; opt in with `NOTSOSAFETY_DEVICE=cuda`) |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc1-native` | `linux/amd64` | PyTorch CUDA 13 + NVDEC + compiled Rust hybrid video decoder |
+
+Start the CPU server on loopback with a persistent model cache volume:
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -e NOTSOSAFETY_API_KEY \
+  -v notsosafety-cache:/srv/scanner/.cache/notsosafety \
+  ghcr.io/notsollc/notsosafety:0.1.0rc1 --model small --warmup
+```
+
+Or run the hardened [Compose configuration](compose.yaml) (`read_only`, dropped capabilities, health check):
+
+```sh
+cd server
+NOTSOSAFETY_API_KEY="replace-with-your-token" docker compose up -d
+```
+
+For offline use, populate the selected model cache first, then mount it read-only at `/models` and add `--offline --cache-dir /models`. The container runs as UID 10001 and needs read access. Match the model precision and device used for provisioning.
+
+Each published manifest includes an SBOM and GitHub build provenance attestation:
+
+```sh
+gh attestation verify oci://ghcr.io/notsollc/notsosafety:0.1.0rc1 --owner NotSoLLC
+```
+
+## Build a container from source
 
 From the repository root, build a single wheel in a fresh directory and copy in the [server Dockerfile](Dockerfile). The CPU image includes FFmpeg. Model weights download on demand into the scanner user's cache.
 
@@ -75,9 +120,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -e NOTSOSAFETY_API_KEY \
   -v notsosafety-cache:/srv/scanner/.cache/notsosafety notsosafety:cpu --model small
 ```
 
-For offline use, populate the selected model cache first, then mount it read-only at `/models` and add `--offline --cache-dir /models`. The container runs as UID 10001 and needs read access. Match the model precision and device used for provisioning.
-
-Use `--target cuda --platform linux/amd64` for the Linux NVIDIA image. Both images start on CPU. To test CUDA on a compatible host, pass `--gpus all -e NOTSOSAFETY_DEVICE=cuda` to Docker. Forced CUDA can change moderation decisions. Compare scores, findings and decisions against the CPU reference with your own policies and inspect `settings.devices` before selecting a device.
+Use `--target cuda --platform linux/amd64` for the ONNX Runtime NVIDIA image, or `--target native --platform linux/amd64` for the PyTorch CUDA 13 + NVDEC + Rust hybrid video image (add `--build-arg INCLUDE_PDQ=1` if you want local PDQ matching). Both `cpu` and `cuda` images start on CPU. To test ONNX CUDA on a compatible host, pass `--gpus all -e NOTSOSAFETY_DEVICE=cuda` to Docker. Forced CUDA can change moderation decisions. Compare scores, findings and decisions against the CPU reference with your own policies and inspect `settings.devices` before selecting a device.
 
 ### Verify a Linux image offline
 
@@ -176,7 +219,9 @@ Cancel an async request with `task.cancel()`. In blocking code pass a `threading
 
 ## Operator controls
 
-- `--policy` selects the default preset. Repeat `--allow-policy` to restrict explicit presets and the base preset for custom policies. By default the standard scanner offers all three built-in presets. Setting a stricter default or custom client thresholds locks out replacement policies unless enabled.
+- `--policy` selects the default preset. Repeat `--allow-policy` to restrict explicit presets and the base preset for custom policies, or pass `--no-allow-policies` to reject all client policy overrides. By default the standard scanner offers all three built-in presets. Setting a stricter default or custom client thresholds locks out replacement policies unless enabled.
+- `--spool-dir`, `--max-stream-bytes` and `--stream-timeout` enable streamed `POST /v1/scan/file` uploads (requires `NOTSOSAFETY_API_KEY` and an existing private directory).
+- `--native-vision-dir`, `--temporal-model-dir`, `--require-acceleration`, `--vision-device`, `--vision-batch-size`, `--vision-video-decode` and `--no-cuda-graphs` configure the in-process PyTorch Large vision backend. Set `NOTSOSAFETY_VISION_API_KEY` to a separate token to also expose the native clip routes.
 - `--allow-overrides` enables custom policies, masking and request-specific thresholds, sampling and check exclusions. Use it only for trusted clients. `--allow-frames` separately permits image output.
 - `--censor ip_address,financial` enables structured masking for messages and captions. Repeat `--censor-word` to add literal words. `--rescan-censored` scores the display copy separately. Only operators can supply `--censor-dir` for a compatible local CPU span pack. A pack with its own encoder uses an extra CPU session per worker when neural masking is requested. Clients can check `plan().capabilities.censor_kinds` for available overrides.
 - `--max-pending` controls admission and `--max-request-bytes` limits the combined request. `--batch-wait-ms` optionally combines concurrent scans. Explicit batches dispatch immediately. A full queue returns 503 with a `Retry-After` header.
@@ -236,7 +281,7 @@ docker run --rm --pull=never --network none --read-only \
 
 Use a [local antivirus adapter](../docs/security.md#offline-socket-adapter) with `--antivirus-socket` or pass a custom scanner to `create_app`. The optional Compose example below uses ClamAV. An HTTP client cannot select a provider or send provider credentials.
 
-Build the CPU image as described above using the matching SDK wheel. Set `NSS_MODELS` to the directory of prefetched models and make it readable by UID 10001. The [Compose configuration](antivirus/compose.yaml) shares a Unix socket with a network-isolated ClamAV daemon. The API binds only to loopback on the host. Set `NOTSOSAFETY_API_KEY` for authentication.
+The [Compose configuration](antivirus/compose.yaml) defaults to the prebuilt CPU image (`NOTSOSAFETY_IMAGE`) and shares a Unix socket with a network-isolated ClamAV daemon. Set `NSS_MODELS` to the directory of prefetched models readable by UID 10001 and set `NOTSOSAFETY_API_KEY` for authentication. The API binds only to loopback on the host.
 
 The daemon needs an initial database. For an offline installation, provision current, trusted ClamAV databases in the Compose `signatures` volume before starting the service. To explicitly download official definitions and opt into ongoing updates instead, run the following from the SDK source directory. Only the definitions service needs access to the signature mirror.
 
@@ -251,6 +296,6 @@ docker compose --profile updates down
 
 With preloaded definitions, omit the first download and run `docker compose up -d --build` without the updates profile. Use `docker compose down` to stop the services. A fresh volume with no definitions cannot start the daemon. Keep the antivirus socket private. See the [ClamAV container guidance](https://docs.clamav.net/manual/Installing/Docker.html) for memory planning.
 
-The server accepts `--network`, `--only`, `--antivirus-socket`, `--clamav`, `--malware`, `--clamav-socket`, `--link-list`, `--reputation-db` and `--web-risk` at startup. To add offline reputation checks to the Compose example, mount the database read-only and append `--reputation-db` and the container path to the scanner command. See [Security and privacy](../docs/security.md) for provisioning and feed formats.
+The server accepts `--network`, `--only`, `--antivirus-socket`, `--antivirus-timeout`, `--clamav`, `--malware`, `--clamav-socket`, `--clamav-max-bytes`, `--clamav-timeout`, `--link-list`, `--reputation-db`, `--web-risk`, `--pdq-list`, `--pdq-distance`, `--pdq-quality` and `--photodna-endpoint` (with `NOTSOSAFETY_PHOTODNA_KEY`) at startup. To add offline reputation checks to the Compose example, mount the database read-only and append `--reputation-db` and the container path to the scanner command. See [Security and privacy](../docs/security.md) for provisioning and feed formats.
 
 `GET /health` tests liveness. `GET /ready` returns 503 if a selected database or local antivirus is missing or stale. It exposes only a boolean. Keep scan overrides disabled for untrusted clients. They cannot change network mode or supply providers through any request.

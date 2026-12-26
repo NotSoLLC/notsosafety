@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from notsosafety import AntivirusSocket, Checks, ClamAV, ReputationDatabase, Scanner, WebRisk
+from notsosafety import AntivirusSocket, Checks, ClamAV, PDQ, PhotoDNA, ReputationDatabase, Scanner, WebRisk
 
 from .devices import Devices
 from .reputation import FORMATS, database_path, update_feed
@@ -76,10 +76,20 @@ def security_arguments(parser):
     antivirus.add_argument("--clamav", action="store_true", help="Enable the local ClamAV daemon")
     antivirus.add_argument("--clamav-socket", type=Path, help="Connect to ClamAV on this Unix socket")
     antivirus.add_argument("--antivirus-socket", type=Path, help="Connect to a local antivirus adapter")
+    parser.add_argument("--clamav-max-bytes", type=int, help="Maximum file size in bytes sent to ClamAV")
+    parser.add_argument("--clamav-timeout", type=float, help="Timeout in seconds for each ClamAV scan")
+    parser.add_argument("--antivirus-timeout", type=float, help="Timeout in seconds for each antivirus socket scan")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--link-list", type=Path, help="Enable local JSON hostname verdicts")
     sources.add_argument("--web-risk", action="store_true", help="Send hostnames to Google Web Risk using NOTSOSAFETY_WEB_RISK_KEY in connected mode")
     sources.add_argument("--reputation-db", type=Path, help="Enable a local reputation database")
+    parser.add_argument("--pdq-list", type=Path, help="Enable local PDQ matching with one 64-hex fingerprint per line")
+    parser.add_argument("--pdq-distance", type=int, help="Maximum PDQ Hamming distance from 0 to 256")
+    parser.add_argument("--pdq-quality", type=int, help="Minimum PDQ image quality from 0 to 100")
+    parser.add_argument(
+        "--photodna-endpoint",
+        help="Enable PhotoDNA matching in connected mode using NOTSOSAFETY_PHOTODNA_KEY",
+    )
     parser.add_argument("--only", action="append", default=[], metavar="CHECKS",
                         help="Run only the named checks, separated by commas")
 
@@ -97,16 +107,52 @@ def security_options(args):
     if args.reputation_db:
         options["link_provider"] = ReputationDatabase(args.reputation_db)
     malware = bool(args.malware or args.clamav or args.clamav_socket or args.antivirus_socket)
+    clamav_max_bytes = getattr(args, "clamav_max_bytes", None)
+    clamav_timeout = getattr(args, "clamav_timeout", None)
+    antivirus_timeout = getattr(args, "antivirus_timeout", None)
+    if (clamav_max_bytes is not None or clamav_timeout is not None) and (
+        args.antivirus_socket or not malware
+    ):
+        raise ValueError("ClamAV options require --clamav or --clamav-socket")
+    if antivirus_timeout is not None and not args.antivirus_socket:
+        raise ValueError("--antivirus-timeout requires --antivirus-socket")
     if args.antivirus_socket:
-        options["malware_provider"] = AntivirusSocket(str(args.antivirus_socket))
-    elif args.clamav_socket:
-        options["malware_provider"] = ClamAV(socket_path=str(args.clamav_socket))
-    elif args.clamav or args.malware:
-        options["malware_provider"] = ClamAV()
+        av_kwargs = {} if antivirus_timeout is None else {"timeout_s": antivirus_timeout}
+        options["malware_provider"] = AntivirusSocket(str(args.antivirus_socket), **av_kwargs)
+    elif args.clamav_socket or args.clamav or args.malware:
+        clam_kwargs = {}
+        if args.clamav_socket:
+            clam_kwargs["socket_path"] = str(args.clamav_socket)
+        if clamav_max_bytes is not None:
+            clam_kwargs["max_bytes"] = clamav_max_bytes
+        if clamav_timeout is not None:
+            clam_kwargs["timeout_s"] = clamav_timeout
+        options["malware_provider"] = ClamAV(**clam_kwargs)
+    pdq_list = getattr(args, "pdq_list", None)
+    pdq_distance = getattr(args, "pdq_distance", None)
+    pdq_quality = getattr(args, "pdq_quality", None)
+    photodna_endpoint = getattr(args, "photodna_endpoint", None)
+    if (pdq_distance is not None or pdq_quality is not None) and pdq_list is None:
+        raise ValueError("--pdq-distance and --pdq-quality require --pdq-list")
+    matchers = {}
+    if pdq_list is not None:
+        if pdq_distance is None or pdq_quality is None:
+            raise ValueError("--pdq-list requires both --pdq-distance and --pdq-quality")
+        matchers["pdq"] = PDQ(
+            pdq_list.read_text(encoding="utf-8").splitlines(),
+            max_distance=pdq_distance,
+            min_quality=pdq_quality,
+        )
+    if photodna_endpoint is not None:
+        matchers["photodna"] = PhotoDNA(photodna_endpoint, os.environ.get("NOTSOSAFETY_PHOTODNA_KEY", ""))
+    if matchers:
+        options["image_matchers"] = matchers
     if names and malware and "malware" not in names:
         raise ValueError("Include malware in --only")
+    if names and matchers and "image_matching" not in names:
+        raise ValueError("Include image_matching in --only")
     options["checks"] = Checks.only(*names) if names else Checks(
-        malware=malware, links="link_provider" in options
+        malware=malware, links="link_provider" in options, image_matching=bool(matchers)
     )
     return options
 

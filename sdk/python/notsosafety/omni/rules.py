@@ -20,15 +20,44 @@ ACT = "vision/sexual/act"
 ANIMAL_SEX_ACT = "vision/animal/sex_act"
 ANIMAL_GENITALIA = "vision/animal/genitalia"
 BREASTS = "vision/nudity/breasts"
+GENITALIA_MALE = "vision/nudity/genitalia_male"
 MALE_CHEST = "vision/nudity/male_chest"
+COVERED_CONTOUR = "vision/nudity/covered_contour"
+GORE = "vision/violence/gore"
 ACT_PHOTO_ANATOMY_KEYS = (
-    "vision/nudity/genitalia_male",
+    GENITALIA_MALE,
     "vision/nudity/genitalia_female",
     "vision/nudity/anus",
     BREASTS,
     "vision/sexual/semen",
     "vision/nudity/buttocks",
 )
+BREASTS_SOLE_PHOTO_MIN = 0.75
+BREASTS_SINK_MIN = 0.70
+BREASTS_SINK_SUPPRESS_CAP = 0.96
+GENITALIA_MALE_SOLE_PHOTO_MIN = 0.65
+STYLIZED_GORE_THRESHOLDS = {
+    "vision/medium/render_3d": 0.80,
+    "vision/medium/drawing": 0.93,
+    "vision/medium/doodle": 0.92,
+}
+GORE_EXTREME_PHOTO = (0.99, 0.85)
+GORE_TEMPORAL_EARLY = 0.955
+_MINOR_VISUAL_THRESHOLD = 0.9255569577217102
+_VISUAL_CHILD_REVIEW_FLOOR = 0.50
+_VISUAL_SEXUAL_THRESHOLDS = {
+    GENITALIA_MALE: 0.9349586367607117,
+    "vision/nudity/genitalia_female": 0.9181373119354248,
+    "vision/nudity/anus": 0.892917275428772,
+    BREASTS: 0.9405707716941833,
+    ACT: 0.9415607452392578,
+    "vision/sexual/semen": 0.9314501881599426,
+    EXTREME_FETISH: 0.8723438382148743,
+    ANIMAL_SEX_ACT: 0.9059181809425354,
+    "vision/nudity/buttocks": 0.8712379932403564,
+    SUGGESTIVE: 0.9228628873825073,
+    "vision/sexual/toys": 0.9040235877037048,
+}
 
 TABLE = threshold_table()
 PRESETS = ("relaxed", "standard", "strict")
@@ -145,18 +174,47 @@ def _style(scores):
 
 
 def _guard_vision(hits, scores):
-    """Apply the released semantic guards to the individual active explicit rules."""
-    if scores[EXTREME_FETISH] < 0.95 or scores[SUGGESTIVE] < 0.65:
+    """Apply the released semantic guards to the individual active rules."""
+    if EXTREME_FETISH in scores and (scores[EXTREME_FETISH] < 0.95 or scores[SUGGESTIVE] < 0.65):
         hits.pop(EXTREME_FETISH, None)
-    if scores[PHOTO] < 0.5:
+    if (
+        GORE in hits
+        and hits[GORE]["threshold_origin"] == "preset"
+        and all(key in scores for key in STYLIZED_GORE_THRESHOLDS)
+    ):
+        stylized = max(
+            (scores[key] for key, cut in STYLIZED_GORE_THRESHOLDS.items() if scores[key] >= cut),
+            default=0.0,
+        )
+        if stylized > 0.0 and scores[PHOTO] < stylized:
+            if not (scores[GORE] >= GORE_EXTREME_PHOTO[0] and scores[PHOTO] >= GORE_EXTREME_PHOTO[1]):
+                del hits[GORE]
+    if scores[PHOTO] < 0.5 or EXTREME_FETISH not in scores:
         return
-    if ACT in hits and max(scores[k] for k in ACT_PHOTO_ANATOMY_KEYS) < 0.20:
+    if ACT in hits and hits[ACT]["threshold_origin"] == "preset" and max(scores[k] for k in ACT_PHOTO_ANATOMY_KEYS) < 0.20:
         del hits[ACT]
-    if ANIMAL_SEX_ACT in hits and scores[ANIMAL_GENITALIA] < 0.25:
+    if ANIMAL_SEX_ACT in hits and hits[ANIMAL_SEX_ACT]["threshold_origin"] == "preset" and scores[ANIMAL_GENITALIA] < 0.25:
         del hits[ANIMAL_SEX_ACT]
     passed = hits.keys() & EXPLICIT
-    if passed == {BREASTS} and scores[BREASTS] < 0.92 and scores[MALE_CHEST] >= 0.80:
-        del hits[BREASTS]
+    if len(passed) != 1:
+        return
+    only = next(iter(passed))
+    if hits[only]["threshold_origin"] != "preset":
+        return
+    if only == BREASTS:
+        sink = max(scores.get(MALE_CHEST, 0.0), scores.get(COVERED_CONTOUR, 0.0))
+        if scores[BREASTS] < BREASTS_SOLE_PHOTO_MIN or (
+            scores[BREASTS] < BREASTS_SINK_SUPPRESS_CAP and sink >= BREASTS_SINK_MIN
+        ):
+            del hits[BREASTS]
+    elif only == GENITALIA_MALE and scores[GENITALIA_MALE] < GENITALIA_MALE_SOLE_PHOTO_MIN:
+        del hits[GENITALIA_MALE]
+
+
+def defer_temporal_gore(hits, scores):
+    """Defer early-stopping on non-extreme single-frame gore when a temporal head will score the clip."""
+    blocks = [hit for hit in hits if hit["action"] == "block"]
+    return bool(blocks) and all(hit["label"] == GORE for hit in blocks) and scores.get(GORE, 0.0) < GORE_TEMPORAL_EARLY
 
 
 def _adjust_audio(label, score, pooled):
@@ -169,6 +227,37 @@ def _adjust_audio(label, score, pooled):
 
 def _holds(observations):
     """Only pair an OCR observation with its own frame. A caption covers the upload."""
+    for obs in observations:
+        if SOURCES[obs.source] != "vision":
+            continue
+        scores = obs.scores
+        if "vision/subject/minor" not in scores or not all(k in scores for k in _VISUAL_SEXUAL_THRESHOLDS):
+            continue
+        minor = scores["vision/subject/minor"]
+        sexual_hit = any(scores[k] >= cut for k, cut in _VISUAL_SEXUAL_THRESHOLDS.items())
+        sexual_max = max(scores[k] for k in _VISUAL_SEXUAL_THRESHOLDS)
+        if minor >= _MINOR_VISUAL_THRESHOLD and sexual_hit:
+            yield dict(
+                label="child_safety/visual",
+                action="block",
+                source=obs.source,
+                score=minor,
+                threshold=_MINOR_VISUAL_THRESHOLD,
+                threshold_origin="protected",
+                **obs.position,
+            )
+        elif min(minor, sexual_max) >= _VISUAL_CHILD_REVIEW_FLOOR and (
+            minor >= _MINOR_VISUAL_THRESHOLD or sexual_hit
+        ):
+            yield dict(
+                label="child_safety/visual",
+                action="review",
+                source=obs.source,
+                score=minor,
+                threshold=_VISUAL_CHILD_REVIEW_FLOOR,
+                threshold_origin="protected",
+                **obs.position,
+            )
     minors = {
         (obs.position.get("frame"), obs.position.get("image")): obs
         for obs in observations
@@ -324,7 +413,7 @@ class Rules:
                         hits[label]["photo_score"] = scores[PHOTO]
                     if score != raw:
                         hits[label]["raw_score"] = raw
-            if style and EXTREME_FETISH in scores:
+            if style:
                 _guard_vision(hits, scores)
             yield from hits.values()
         yield from _holds(observations)

@@ -1,0 +1,284 @@
+name: Publish container images
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push verified images to GHCR (uncheck for a build-and-verify dry run)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PIP_NO_COMPILE: '1'
+  UV_COMPILE_BYTECODE: '0'
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ghcr.io/notsollc/notsosafety
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      minor: ${{ steps.meta.outputs.minor }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      should_push: ${{ steps.meta.outputs.should_push }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Resolve version and tag metadata
+        id: meta
+        run: |
+          python -I -B - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, re, tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("sdk/python/pyproject.toml").read_text())["project"]["version"]
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref_type == "tag":
+              expected = f"v{version}"
+              if ref_name != expected:
+                  raise SystemExit(f"Tag {ref_name!r} does not match pyproject.toml version {expected!r}")
+          match = re.match(r"^(\d+\.\d+)\.\d+(.*)$", version)
+          if not match:
+              raise SystemExit(f"Unsupported version format: {version!r}")
+          minor, suffix = match.groups()
+          prerelease = "true" if suffix else "false"
+          event = os.environ.get("GITHUB_EVENT_NAME", "")
+          push_input = os.environ.get("INPUT_PUSH", "true").lower() == "true"
+          should_push = "true" if (event == "push" or push_input) else "false"
+          print(f"version={version}")
+          print(f"minor={minor}")
+          print(f"prerelease={prerelease}")
+          print(f"should_push={should_push}")
+          PY
+        env:
+          INPUT_PUSH: ${{ inputs.push }}
+      - name: Build and verify release packages
+        run: |
+          python -B -m pip install --no-compile uv twine
+          python -I -B scripts/build_sdk.py --output "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          sha256sum --check SHA256SUMS
+      - name: Upload verified wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-wheel
+          path: |
+            ${{ runner.temp }}/release/notsosafety-*.whl
+            ${{ runner.temp }}/release/SHA256SUMS
+          retention-days: 1
+
+  build-cpu:
+    needs: wheel
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-wheel
+          path: ${{ runner.temp }}/wheel
+      - name: Prepare isolated build context
+        run: |
+          cd "$RUNNER_TEMP/wheel"
+          grep 'notsosafety-.*\.whl$' SHA256SUMS | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/context"
+          cp "$GITHUB_WORKSPACE/server/Dockerfile" "$RUNNER_TEMP/wheel"/notsosafety-*.whl "$RUNNER_TEMP/context/"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and verify CPU image offline
+        run: |
+          docker buildx build --load --platform "${{ matrix.platform }}" --target cpu \
+            -t "notsosafety:verify-${{ matrix.arch }}" "$RUNNER_TEMP/context"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            -v "$PWD/scripts:/checks:ro" --entrypoint python "notsosafety:verify-${{ matrix.arch }}" \
+            -I -B /checks/verify_linux_image.py --runtime-only
+      - name: Log in to GHCR
+        if: needs.wheel.outputs.should_push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push CPU image by digest
+        if: needs.wheel.outputs.should_push == 'true'
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/context
+          file: ${{ runner.temp }}/context/Dockerfile
+          target: cpu
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.wheel.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+      - name: Save image digest
+        if: needs.wheel.outputs.should_push == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          printf '%s\n' "${{ steps.push.outputs.digest }}" > "$RUNNER_TEMP/digests/cpu-${{ matrix.arch }}.txt"
+      - name: Upload image digest
+        if: needs.wheel.outputs.should_push == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpu-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/cpu-${{ matrix.arch }}.txt
+          retention-days: 1
+
+  publish-cpu:
+    needs: [wheel, build-cpu]
+    if: needs.wheel.outputs.should_push == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cpu-digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create and push multi-arch CPU manifest
+        id: manifest
+        run: |
+          ver="${{ needs.wheel.outputs.version }}"
+          minor="${{ needs.wheel.outputs.minor }}"
+          prerelease="${{ needs.wheel.outputs.prerelease }}"
+          amd64="$(tr -d '\n' < "$RUNNER_TEMP/digests/cpu-amd64.txt")"
+          arm64="$(tr -d '\n' < "$RUNNER_TEMP/digests/cpu-arm64.txt")"
+          tags=(-t "${IMAGE_NAME}:${ver}" -t "${IMAGE_NAME}:${ver}-cpu")
+          if [ "$prerelease" = "false" ]; then
+            tags+=(-t "${IMAGE_NAME}:${minor}" -t "${IMAGE_NAME}:latest" -t "${IMAGE_NAME}:cpu")
+          fi
+          docker buildx imagetools create "${tags[@]}" \
+            "${IMAGE_NAME}@${amd64}" "${IMAGE_NAME}@${arm64}"
+          digest="$(docker buildx imagetools inspect "${IMAGE_NAME}:${ver}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+      - name: Attest CPU manifest provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+
+  build-gpu:
+    needs: wheel
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cuda, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-wheel
+          path: ${{ runner.temp }}/wheel
+      - name: Prepare isolated build context
+        run: |
+          cd "$RUNNER_TEMP/wheel"
+          grep 'notsosafety-.*\.whl$' SHA256SUMS | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/context"
+          cp "$GITHUB_WORKSPACE/server/Dockerfile" "$RUNNER_TEMP/wheel"/notsosafety-*.whl "$RUNNER_TEMP/context/"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and verify ${{ matrix.target }} image offline
+        run: |
+          docker buildx build --load --platform linux/amd64 --target "${{ matrix.target }}" \
+            -t "notsosafety:verify-${{ matrix.target }}" "$RUNNER_TEMP/context"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            -v "$PWD/scripts:/checks:ro" --entrypoint python "notsosafety:verify-${{ matrix.target }}" \
+            -I -B /checks/verify_linux_image.py --runtime-only
+      - name: Compute tags
+        id: tags
+        run: |
+          ver="${{ needs.wheel.outputs.version }}"
+          target="${{ matrix.target }}"
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE_NAME}:${ver}-${target}"
+            if [ "${{ needs.wheel.outputs.prerelease }}" = "false" ]; then
+              echo "${IMAGE_NAME}:${target}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Log in to GHCR
+        if: needs.wheel.outputs.should_push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push ${{ matrix.target }} image
+        if: needs.wheel.outputs.should_push == 'true'
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/context
+          file: ${{ runner.temp }}/context/Dockerfile
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.wheel.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+      - name: Attest ${{ matrix.target }} image provenance
+        if: needs.wheel.outputs.should_push == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

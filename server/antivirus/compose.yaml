@@ -20,9 +20,12 @@ services:
       timeout: 5s
       retries: 5
   scanner:
-    image: notsosafety:cpu
-    pull_policy: never
-    command: ["--network", "offline", "--malware", "--cache-dir", "/models"]
+    image: ${NOTSOSAFETY_IMAGE:-ghcr.io/notsollc/notsosafety:0.1.0rc1}
+    read_only: true
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    command: ["--network", "offline", "--clamav", "--cache-dir", "/models"]
     ports: ["127.0.0.1:8080:8080"]
     environment:
       - NOTSOSAFETY_API_KEY
@@ -32,6 +35,14 @@ services:
     volumes:
       - socket:/run/clamav:ro
       - ${NSS_MODELS:-${HOME}/.cache/notsosafety}:/models:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+    healthcheck:
+      test: ["CMD", "python", "-I", "-B", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready',timeout=5).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 volumes:
   signatures:
   socket:

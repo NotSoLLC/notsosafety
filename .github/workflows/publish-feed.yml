@@ -1,0 +1,56 @@
+name: Publish reputation feed
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      approve_change:
+        description: Approve an unusual host count change for this release
+        type: boolean
+        default: false
+      dry_run:
+        description: Build and verify locally without uploading to R2
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-reputation-feed
+  cancel-in-progress: false
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PIP_NO_COMPILE: '1'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install SDK links extra and boto3
+        run: python -B -m pip install --no-compile './sdk/python[links]' boto3
+      - name: Build and publish signed feed to R2
+        env:
+          NSS_INTEL_PRIVATE_KEY: ${{ secrets.NSS_INTEL_PRIVATE_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          args=(--curated server/intelligence/curated.json)
+          if [ "${{ inputs.approve_change }}" = "true" ]; then
+            args+=(--approve-change)
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python -I -B scripts/publish_feed_r2.py "${args[@]}"

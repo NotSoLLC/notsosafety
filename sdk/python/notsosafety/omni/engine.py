@@ -14,7 +14,7 @@ from .artifacts import threshold_table
 from .checks import MEDIA, SUPPORTED
 from .devices import DeviceError
 from .privacy import check_secrets
-from .rules import Observation
+from .rules import Observation, defer_temporal_gore
 from .speech import GATE
 
 
@@ -76,6 +76,9 @@ class Evidence:
         self.frames = ()
         self.motion_metadata = None
         self.image_output = False
+        self.precomputed_vision = None
+        self.temporal_evidence = None
+        self.decode_backend = "cpu"
         self.hazards = {}
         self.hits = []
         self.media = {"kind": "text"}
@@ -248,6 +251,9 @@ class Evidence:
         try:
             if self.cancelled is not None:
                 sampling = dict(sampling, cancelled=self.cancelled)
+            backend = getattr(self.client, "vision_backend", None)
+            if backend is not None and (requested & {"vision", "flashing_epilepsy"}):
+                sampling = dict(sampling, vision_backend=backend)
             result = self.client.media.read(data, kind, requested, **sampling)
         except DeviceError:
             raise
@@ -258,6 +264,9 @@ class Evidence:
         self.media.update(kind=result.kind, duration_s=result.duration_s)
         self.frames = result.frames
         self.motion_metadata = result.motion_metadata
+        self.precomputed_vision = result.precomputed_vision
+        self.temporal_evidence = result.temporal_evidence
+        self.decode_backend = result.decode_backend
         if result.kind == "animation" and self.motion_metadata is not None:
             self.media["frame_count"] = self.motion_metadata.frame_count
         self.image_output = result.image_output
@@ -338,6 +347,8 @@ class Evidence:
             self.fail("vision", "no_frames")
         if "vision" in self.enabled and self.frames:
             self.coverage["vision"].update(selected=len(self.frames), scored=0)
+            if self.decode_backend != "cpu":
+                self.coverage["vision"]["decode_backend"] = self.decode_backend
         if self.coverage["ocr"]["status"] == "ran":
             self.used.add("ocr")
             self.coverage["ocr"].update(
@@ -456,6 +467,102 @@ def _score_prompt(client, entry):
         break
 
 
+def _validate_vision_scores(backend, outputs):
+    expected = threshold_table({"vision": backend.size}).keys()
+    for scores in outputs:
+        if scores.keys() != expected or not all(
+            type(x) in (int, float) and math.isfinite(x) and 0 <= x <= 1 for x in scores.values()
+        ):
+            raise ValueError("Incompatible vision scores")
+
+
+def _record_backend_route(owner, backend):
+    owner.record_routes({
+        "vision": {
+            "requested": backend.device,
+            "device": backend.device,
+            "precision": backend.precision,
+            "provider": getattr(backend, "provider", "external"),
+        }
+    })
+
+
+def _apply_temporal(owner, backend, evidence):
+    if not isinstance(evidence, dict):
+        return
+    policy = evidence.get("policy")
+    scores = evidence.get("scores")
+    if scores is None:
+        owner.coverage["vision"]["temporal"] = {"policy": policy, "status": "skipped_early_stop"}
+        return
+    _validate_vision_scores(backend, [scores])
+    owner.used.add("vision")
+    owner.observations.append(Observation("video_frame", scores, {}))
+    owner.coverage["vision"]["temporal"] = {"policy": policy, "status": "ran"}
+
+
+def _consume_precomputed_vision(client, entries):
+    backend = getattr(client, "vision_backend", None)
+    if backend is None:
+        return
+    for entry in entries:
+        if entry.stopped or not entry.visual:
+            continue
+        if entry.precomputed_vision is not None and len(entry.precomputed_vision) == len(entry.visual):
+            try:
+                _validate_vision_scores(backend, entry.precomputed_vision)
+            except Exception as exc:  # noqa: BLE001
+                entry.fail("vision", _failure(exc))
+                entry.visual.clear()
+                continue
+            for (_, source, position), scores in zip(entry.visual, entry.precomputed_vision, strict=True):
+                _record_backend_route(entry, backend)
+                entry.accept("vision", None, source, position, scores)
+            if entry.temporal_evidence is not None:
+                try:
+                    _apply_temporal(entry, backend, entry.temporal_evidence)
+                except Exception as exc:  # noqa: BLE001
+                    entry.fail("vision", _failure(exc))
+            entry.visual.clear()
+            continue
+        if (
+            entry.media.get("kind") == "animation"
+            and len(entry.visual) >= 2
+            and len(entry.visual) == len(entry.frames)
+            and callable(getattr(backend, "score_animation_images", None))
+        ):
+            try:
+                outcome = backend.score_animation_images(
+                    [row[0] for row in entry.visual],
+                    [frame.timestamp_s for frame in entry.frames],
+                )
+            except DeviceError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                entry.fail("vision", _failure(exc))
+                entry.visual.clear()
+                continue
+            if outcome is not None:
+                outputs, evidence = outcome
+                try:
+                    if len(outputs) != len(entry.visual):
+                        raise ValueError("Invalid animation batch length")
+                    _validate_vision_scores(backend, outputs)
+                except Exception as exc:  # noqa: BLE001
+                    entry.fail("vision", _failure(exc))
+                    entry.visual.clear()
+                    continue
+                for (_, source, position), scores in zip(entry.visual, outputs, strict=True):
+                    _record_backend_route(entry, backend)
+                    entry.accept("vision", None, source, position, scores)
+                if evidence is not None:
+                    try:
+                        _apply_temporal(entry, backend, evidence)
+                    except Exception as exc:  # noqa: BLE001
+                        entry.fail("vision", _failure(exc))
+                entry.visual.clear()
+
+
 def _score(client, rows, stage):
     """Isolate a bad row without discarding successful items in the same call."""
     rows = [row for row in rows if not row[0].stopped]
@@ -466,12 +573,7 @@ def _score(client, rows, stage):
     try:
         if backend is not None:
             outputs = backend.vision_batch([row[1] for row in rows])
-            expected = threshold_table({"vision": backend.size}).keys()
-            for scores in outputs:
-                if scores.keys() != expected or not all(
-                    type(x) in (int, float) and math.isfinite(x) and 0 <= x <= 1 for x in scores.values()
-                ):
-                    raise ValueError("Incompatible vision scores")
+            _validate_vision_scores(backend, outputs)
         elif len(rows) == 1:
             outputs = [getattr(client.models, stage)(rows[0][1])]
         else:
@@ -495,8 +597,7 @@ def _score(client, rows, stage):
         if backend is None:
             owner.record_routes(client.devices.report(i))
         else:
-            owner.record_routes({"vision": {"requested": backend.device, "device": backend.device,
-                                             "precision": backend.precision, "provider": getattr(backend, "provider", "external")}})
+            _record_backend_route(owner, backend)
         owner.accept(stage, value, source, position, scores)
 
 
@@ -504,6 +605,9 @@ def score_many(client, entries, *, vision_tiles, stop_rule=None):
     from itertools import islice
 
     _audio_many(client, entries)
+    _consume_precomputed_vision(client, entries)
+    backend = getattr(client, "vision_backend", None)
+    has_temporal = backend is not None and getattr(backend, "video_head", None) is not None
     for stage, limit in (("vision", vision_tiles), ("text", 32)):
         if stage == "text":
             for entry in entries:
@@ -519,8 +623,15 @@ def score_many(client, entries, *, vision_tiles, stop_rule=None):
                 if progress["status"] == "error":
                     break
                 observation = owner.observations[-1]
-                if progress["scored"] < progress["selected"] and any(
-                    hit["action"] == "block" for hit in stop_rule.evaluate([observation], observation.scores)
+                hits = list(stop_rule.evaluate([observation], observation.scores))
+                if (
+                    progress["scored"] < progress["selected"]
+                    and any(hit["action"] == "block" for hit in hits)
+                    and not (
+                        has_temporal
+                        and observation.source == "video_frame"
+                        and defer_temporal_gore(hits, observation.scores)
+                    )
                 ):
                     progress.update(status="stopped", reason="block", **observation.position)
                     break

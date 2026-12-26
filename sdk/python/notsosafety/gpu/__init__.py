@@ -1,7 +1,9 @@
 """Optional in-process Large vision backend for the NotSoSafety SDK."""
 from __future__ import annotations
 
+import io
 import math
+from pathlib import Path
 
 from .gpu_memory import GpuMemoryGuard
 from .scorer import NotSoSafetyScorer, ScorerLost, UnsupportedVideoDecode
@@ -97,6 +99,69 @@ class NativeVision:
                 raise ScorerLost("Missing temporal evidence")
             result["vision_results"][0]["video_evidence"] = clip.payload
         return result
+
+    def decode_video_for_scan(
+        self,
+        source,
+        *,
+        max_frames=120,
+        max_edge=1024,
+        score=True,
+        stop_on_flag=False,
+        temporal=True,
+        max_bytes=64 * 1024 * 1024,
+    ):
+        """Decode (and optionally score) a video on NVDEC/hybrid GPU for Scanner, or return None for CPU fallback."""
+        self._check()
+        if isinstance(source, (bytes, bytearray, memoryview)):
+            data = bytes(source)
+            if not data or len(data) > max_bytes:
+                return None
+        elif isinstance(source, (str, Path)):
+            path = Path(source)
+            try:
+                size = path.stat().st_size
+            except OSError:
+                return None
+            if not 0 < size <= max_bytes:
+                return None
+            data = path.read_bytes()
+        else:
+            return None
+        use_temporal = bool(temporal and score and self.video_head is not None)
+        clip = VideoEvidence(self.video_head) if use_temporal else None
+        try:
+            result = self.scorer.decode_video(
+                data,
+                max_frames=max(1, min(128, int(max_frames))),
+                max_edge=max(64, min(4096, int(max_edge))),
+                score_frames=score,
+                stop_on_flag=stop_on_flag,
+                scan_adult=True,
+                compact=False,
+                trial=clip,
+            )
+        except UnsupportedVideoDecode:
+            return None
+        if clip is not None and result.get("vision_results"):
+            if clip.payload is None:
+                raise ScorerLost("Missing temporal evidence")
+            result["vision_results"][0]["video_evidence"] = clip.payload
+        return result
+
+    def score_animation_images(self, images, timestamps_s, *, stop_on_flag=False):
+        """Score PIL RGB animation frames with the temporal head, or return None if unavailable."""
+        self._check()
+        if self.video_head is None or not 2 <= len(images) <= 128 or len(images) != len(timestamps_s):
+            return None
+        encoded = []
+        for image in images:
+            buf = io.BytesIO()
+            image.save(buf, format="PNG", compress_level=1)
+            encoded.append(buf.getvalue())
+        rows = self.score_animation(encoded, list(timestamps_s), stop_on_flag=stop_on_flag)
+        evidence = rows[0].get("video_evidence") if rows and isinstance(rows[0], dict) else None
+        return [row["scores"] for row in rows], evidence
 
     def vision_batch(self, images):
         self._check()

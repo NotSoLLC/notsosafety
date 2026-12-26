@@ -703,12 +703,17 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--model", default="small", choices=("nano", "small", "large"))
+    parser.add_argument("--vision", choices=("nano", "small", "large"))
+    parser.add_argument("--text-model", choices=("small", "base", "large"))
+    parser.add_argument("--audio-events", choices=("small", "base", "large"))
     device_argument(parser)
     parser.add_argument("--device-profile", type=Path)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--batch-wait-ms", type=float)
     parser.add_argument("--policy", choices=PRESETS, default="standard")
-    parser.add_argument("--allow-policy", choices=PRESETS, action="append")
+    policies = parser.add_mutually_exclusive_group()
+    policies.add_argument("--allow-policy", choices=PRESETS, action="append")
+    policies.add_argument("--no-allow-policies", action="store_true", help="Reject explicit client policy presets")
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--warmup", action="store_true")
@@ -726,13 +731,64 @@ def main(argv=None):
     parser.add_argument("--max-request-bytes", type=int, default=128 * _MIB)
     parser.add_argument("--upload-timeout", type=float, default=60.0, help="Upload deadline in seconds")
     parser.add_argument("--scan-timeout", type=float, default=120.0, help="Scan deadline in seconds")
+    parser.add_argument("--spool-dir", type=Path, help="Private disk directory enabling streamed /v1/scan/file uploads")
+    parser.add_argument(
+        "--max-stream-bytes", type=int, default=5_000_000_000, help="Maximum bytes accepted by /v1/scan/file"
+    )
+    parser.add_argument("--stream-timeout", type=float, default=1800.0, help="Streamed upload deadline in seconds")
+    parser.add_argument(
+        "--native-vision-dir", type=Path, help="Load the in-process PyTorch Large vision backend from this directory"
+    )
+    parser.add_argument("--temporal-model-dir", type=Path, help="Optional temporal video model directory for --native-vision-dir")
+    parser.add_argument(
+        "--require-acceleration",
+        action="store_true",
+        help="Require CUDA BF16, CUDA graphs, NVDEC and fused hybrid video decoding",
+    )
+    parser.add_argument("--vision-device", choices=("cuda", "cpu"), default="cuda", help="Device for --native-vision-dir")
+    parser.add_argument("--vision-batch-size", type=int, default=8, help="Batch size for --native-vision-dir")
+    parser.add_argument(
+        "--vision-video-decode",
+        choices=("auto", "cuda", "cpu"),
+        default="auto",
+        help="Video decode mode for --native-vision-dir",
+    )
+    parser.add_argument("--no-cuda-graphs", action="store_true", help="Disable CUDA graph capture for --native-vision-dir")
     censor_arguments(parser)
     security_arguments(parser)
     args = parser.parse_args(argv)
+    vision_api_key = os.environ.get("NOTSOSAFETY_VISION_API_KEY")
+    if args.native_vision_dir is None and (
+        args.temporal_model_dir is not None
+        or args.require_acceleration
+        or args.no_cuda_graphs
+        or vision_api_key is not None
+    ):
+        parser.error("Native vision options and NOTSOSAFETY_VISION_API_KEY require --native-vision-dir")
+    vision_backend = None
+    vision_size = args.vision
     try:
+        if args.native_vision_dir is not None:
+            from ..gpu import NativeVision
+
+            if vision_size is None:
+                vision_size = NativeVision.size
+            vision_backend = NativeVision(
+                args.native_vision_dir,
+                temporal_dir=args.temporal_model_dir,
+                device=args.vision_device,
+                batch_size=args.vision_batch_size,
+                graphs=not args.no_cuda_graphs,
+                video_decode=args.vision_video_decode,
+                require_acceleration=args.require_acceleration,
+            )
         scanner = Scanner.from_pretrained(
             args.model,
             device=args.device,
+            vision=vision_size,
+            text=args.text_model,
+            audio_events=args.audio_events,
+            vision_backend=vision_backend,
             cache_dir=args.cache_dir,
             policy=args.policy,
             threads=args.threads,
@@ -745,24 +801,39 @@ def main(argv=None):
             **censor_options(args),
         )
     except DeviceError as exc:
+        if vision_backend is not None:
+            vision_backend.close()
         parser.error(str(exc))
-    except (ValueError, TypeError, OSError):
+    except (ValueError, TypeError, OSError, ImportError, RuntimeError):
+        if vision_backend is not None:
+            vision_backend.close()
         parser.error("Invalid server settings or unreadable security configuration")
     try:
-        app = create_app(
-            scanner,
+        app_options = dict(
             api_key=os.environ.get("NOTSOSAFETY_API_KEY"),
             allow_overrides=args.allow_overrides,
             allow_frames=args.allow_frames,
             allow_video=args.allow_video,
             warmup=args.warmup,
-            allowed_policies=args.allow_policy,
+            allowed_policies=() if args.no_allow_policies else args.allow_policy,
             max_pending=args.max_pending,
             max_request_bytes=args.max_request_bytes,
             upload_timeout=args.upload_timeout,
             scan_timeout=args.scan_timeout,
+            spool_dir=args.spool_dir,
+            max_stream_bytes=args.max_stream_bytes,
+            stream_timeout=args.stream_timeout,
         )
-        uvicorn.run(app, host=args.host, port=args.port, access_log=False)
+        try:
+            if vision_api_key is not None:
+                from ..gpu.server import create_app as create_native_app
+
+                app = create_native_app(scanner, vision_api_key=vision_api_key, **app_options)
+            else:
+                app = create_app(scanner, **app_options)
+        except (ValueError, TypeError, OSError):
+            parser.error("Invalid server settings or unreadable security configuration")
+        uvicorn.run(app, host=args.host, port=args.port, access_log=False, proxy_headers=False)
     finally:
         scanner.close()
 
