@@ -5,7 +5,7 @@ You can upgrade either client or the self-hosted service first from the versions
 | Release | Python client and service | Node.js client |
 | --- | --- | --- |
 | Previous alpha | `0.1.0a15` | `0.1.0-alpha.7` |
-| Release candidate | `0.1.0rc1` | `0.1.0-rc.1` |
+| Release candidate | `0.1.0rc2` | `0.1.0-rc.2` |
 
 **TypeScript change in RC1.** Omit `stopOnFlag` from `scanPolicies()`. Complete comparisons require every policy to finish. The previous declarations accepted `true` even though the service rejected it. Remove the property from shared options and input objects before comparing policies. Python calls this option `stop_on_flag`.
 

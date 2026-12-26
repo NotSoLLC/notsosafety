@@ -20,6 +20,136 @@ _BATCH_SIZE = 8
 _TEXT_LIMIT = 2048
 _TEXT_TOKEN_BUDGET = 2048
 _TEXT_BATCH_ROWS = 32
+CHUNK_CHAR_TRIGGER = 280
+WINDOW_CHARS = 240
+STRIDE_CHARS = 160
+MAX_CHUNKS = 12
+_CONTEXT_SINK_LABELS = frozenset({
+    "text/context/profanity",
+    "text/context/gaming_fiction",
+    "text/context/meta_discussion",
+})
+
+
+def split_long_text_windows(
+    text: str,
+    *,
+    trigger: int = CHUNK_CHAR_TRIGGER,
+    window_chars: int = WINDOW_CHARS,
+    stride_chars: int = STRIDE_CHARS,
+    max_chunks: int = MAX_CHUNKS,
+) -> list[str]:
+    """Split long text (> trigger chars) into overlapping boundary-aware windows covering start, middle, and tail."""
+    if not text or len(text) <= trigger or max_chunks <= 0:
+        return []
+    n = len(text)
+    win = max(1, int(window_chars))
+    stride = max(1, int(stride_chars))
+    cap = max(1, int(max_chunks))
+
+    def _snap_end(start: int, raw_end: int) -> int:
+        if raw_end >= n:
+            return n
+        lo = start + max(1, win // 2)
+        nl = text.rfind("\n", lo, raw_end)
+        if nl > start:
+            return nl
+        best_sent = -1
+        for sep in (". ", "! ", "? ", "。", "！", "？"):
+            pos = text.rfind(sep, lo, raw_end)
+            if pos > best_sent:
+                best_sent = pos + len(sep)
+        if best_sent > lo:
+            return best_sent
+        ws = text.rfind(" ", lo, raw_end)
+        if ws > lo:
+            return ws
+        wt = text.rfind("\t", lo, raw_end)
+        if wt > lo:
+            return wt
+        return raw_end
+
+    def _snap_start(raw_start: int) -> int:
+        if raw_start <= 0:
+            return 0
+        lo = max(0, raw_start - max(1, win // 4))
+        hi = min(n, raw_start + max(1, win // 4))
+        nl = text.rfind("\n", lo, raw_start + 1)
+        if nl >= lo:
+            return nl + 1
+        for sep in (". ", "! ", "? "):
+            pos = text.rfind(sep, lo, raw_start + 1)
+            if pos >= lo:
+                return pos + len(sep)
+        ws_back = text.rfind(" ", lo, raw_start + 1)
+        if ws_back >= lo:
+            return ws_back + 1
+        ws_fwd = text.find(" ", raw_start, hi)
+        if ws_fwd != -1:
+            return ws_fwd + 1
+        return raw_start
+
+    if n <= win:
+        starts = [0]
+    else:
+        max_start = n - win
+        all_starts = list(range(0, max_start + 1, stride))
+        if all_starts[-1] != max_start:
+            all_starts.append(max_start)
+        if len(all_starts) <= cap:
+            starts = all_starts
+        elif cap == 1:
+            starts = [0]
+        else:
+            starts = []
+            seen_s: set[int] = set()
+            for i in range(cap):
+                s = round(i * max_start / (cap - 1))
+                if s not in seen_s:
+                    seen_s.add(s)
+                    starts.append(s)
+            if starts[0] != 0:
+                starts[0] = 0
+            if starts[-1] != max_start:
+                starts[-1] = max_start
+
+    windows_out: list[str] = []
+    seen_w: set[str] = set()
+    last_idx = len(starts) - 1
+    for i, raw_start in enumerate(starts):
+        s = 0 if i == 0 else _snap_start(raw_start)
+        if i == last_idx:
+            s = min(s, max(0, n - win))
+            if s > 0 and not text[s - 1].isspace():
+                lo = max(0, s - max(1, win // 4))
+                bnd = max(text.rfind(" ", lo, s), text.rfind("\n", lo, s))
+                if bnd >= lo:
+                    s = bnd + 1
+            e = n
+        else:
+            e = _snap_end(s, min(n, s + win))
+            if e <= s:
+                e = min(n, s + win)
+        chunk = text[s:e].strip()
+        if chunk and chunk not in seen_w:
+            seen_w.add(chunk)
+            windows_out.append(chunk)
+            if len(windows_out) >= cap:
+                break
+    return windows_out
+
+
+def aggregate_chunked_scores(global_scores: dict[str, float], window_scores: list[dict[str, float]]) -> dict[str, float]:
+    """Max-pool harm heads and text/subject/minor across global + windows; keep context sinks global."""
+    out = dict(global_scores)
+    for ws in window_scores:
+        for lbl, val in ws.items():
+            if lbl in _CONTEXT_SINK_LABELS:
+                continue
+            fv = float(val)
+            if lbl not in out or fv > out[lbl]:
+                out[lbl] = fv
+    return out
 
 
 def _vision_tiles(image: Image, size: int) -> Iterator[np.ndarray]:
@@ -144,10 +274,16 @@ class _Model:
             self.frontend = AudioFrontend(meta)
 
         path = root / filename
+        self._run_options = None
         if family == "text" and censor_pack is not None:
             self.censor = censor_pack
             if not censor_pack.separate_encoder:
                 path = censor_pack.encoder(manifest)
+            if getattr(censor_pack, "fused", False):
+                import onnxruntime as ort
+
+                self._run_options = ort.RunOptions()
+                self._run_options.only_execute_path_to_fetches = True
         if devices is None:
             from .devices import Devices
 
@@ -156,7 +292,10 @@ class _Model:
 
     def predict(self, **inputs: np.ndarray) -> np.ndarray:
         # All three graphs already apply per-label temperature and sigmoid.
-        scores = self.session.run(["probs"], inputs)[0]
+        if self._run_options is not None:
+            scores = self.session.run(["probs"], inputs, run_options=self._run_options)[0]
+        else:
+            scores = self.session.run(["probs"], inputs)[0]
         return self.checked(scores, len(next(iter(inputs.values()))))
 
     def checked(self, scores: np.ndarray, rows: int) -> np.ndarray:
@@ -237,6 +376,15 @@ class Models:
                 np.maximum.at(peaks, owners, model.predict(pixels=pixels))
         return [model.named(row) for row in peaks]
 
+    def _text_raw_batch(self, model: _Model, texts: list[str]) -> list[dict[str, float]]:
+        results = [{} for _ in texts]
+        for owners, ids, mask in _text_batches(model.tokenizer, texts):
+            with self._batch_rows(owners):
+                scores = model.predict(input_ids=ids, attention_mask=mask)
+            for index, row in zip(owners, scores, strict=True):
+                results[index] = model.named(row)
+        return results
+
     def text(self, text: str) -> dict[str, float]:
         return self.text_batch([text])[0]
 
@@ -245,19 +393,28 @@ class Models:
         model = self._get("text")
         if not hasattr(model, "censor"):
             raise ValueError("No matching neural censor is configured")
-        return model.censor.score(model, text, limit=_TEXT_LIMIT, threads=self._threads)
+        scores, spans = model.censor.score(model, text, limit=_TEXT_LIMIT, threads=self._threads)
+        windows_list = split_long_text_windows(text)
+        if windows_list:
+            scores = aggregate_chunked_scores(scores, self._text_raw_batch(model, windows_list))
+        return scores, spans
 
     def text_batch(self, texts: list[str]) -> list[dict[str, float]]:
         if not texts:
             return []
         model = self._get("text")
-        results = [{} for _ in texts]
-        for owners, ids, mask in _text_batches(model.tokenizer, texts):
-            with self._batch_rows(owners):
-                scores = model.predict(input_ids=ids, attention_mask=mask)
-            for index, row in zip(owners, scores, strict=True):
-                results[index] = model.named(row)
-        return results
+        flat: list[str] = list(texts)
+        slices: list[tuple[int, int]] = []
+        for item in texts:
+            wins = split_long_text_windows(item)
+            start = len(flat)
+            flat.extend(wins)
+            slices.append((start, len(flat)))
+        raw = self._text_raw_batch(model, flat)
+        return [
+            aggregate_chunked_scores(raw[i], raw[s:e]) if e > s else raw[i]
+            for i, (s, e) in enumerate(slices)
+        ]
 
     def audio(self, pcm: np.ndarray) -> list[tuple[float, float, dict[str, float]]]:
         """Classify a mono 16 kHz waveform, retaining spans for per-window findings."""

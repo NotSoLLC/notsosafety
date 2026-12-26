@@ -71,6 +71,7 @@ class MediaResult:
     duration_s: float = 0.0
     audio_duration_s: float = 0.0
     flashing_duration_s: float = 0.0
+    flashing_hz: float = 0.0
     motion_metadata: VideoMetadata | None = None
     image_output: bool = False
     precomputed_vision: tuple[dict[str, float], ...] | None = field(default=None, repr=False)
@@ -247,7 +248,16 @@ class Media:
         return Frame(sample.index, sample.timestamp_s, sample.image, text, qr, alpha, sample.jpeg_options)
 
     def _try_native_video(
-        self, source, checks, result, options, cancelled, vision_backend, *, return_downscaled_video=False
+        self,
+        source,
+        checks,
+        result,
+        options,
+        cancelled,
+        vision_backend,
+        *,
+        return_downscaled_video=False,
+        stop_on_flag=False,
     ):
         from PIL import Image
         from .. import video
@@ -267,7 +277,7 @@ class Media:
             source,
             max_frames=options.get("max_frames") or 120,
             score="vision" in checks,
-            stop_on_flag=False,
+            stop_on_flag=bool(stop_on_flag),
             temporal="vision" in checks,
         )
         if not isinstance(nv, dict):
@@ -292,12 +302,12 @@ class Media:
             result.coverage["flashing_epilepsy"] = "ran"
             analyzed = float(raw_fl.get("analyzed_duration_s", result.duration_s))
             result.flashing_duration_s = analyzed
+            hz = float(max(raw_fl.get("max_flashes_per_sec", 0.0), raw_fl.get("max_red_flashes_per_sec", 0.0)))
+            result.flashing_hz = hz
             if raw_fl.get("triggered"):
                 result.hazards[video.FLASHING_HAZARD_LABEL] = {
                     "timestamp_s": float(raw_fl.get("worst_window_start_s", 0.0)),
-                    "flashes_per_second": float(
-                        max(raw_fl.get("max_flashes_per_sec", 0.0), raw_fl.get("max_red_flashes_per_sec", 0.0))
-                    ),
+                    "flashes_per_second": hz,
                 }
         for name in need_frames:
             result.coverage[name] = "ran"
@@ -320,13 +330,28 @@ class Media:
         return True
 
     def _read_visual(
-        self, source, checks, result, options, cancelled, vision_backend=None, *, return_downscaled_video=False
+        self,
+        source,
+        checks,
+        result,
+        options,
+        cancelled,
+        vision_backend=None,
+        *,
+        return_downscaled_video=False,
+        stop_on_flag=False,
     ):
         from .. import video
 
         if self._try_native_video(
-            source, checks, result, options, cancelled, vision_backend,
+            source,
+            checks,
+            result,
+            options,
+            cancelled,
+            vision_backend,
             return_downscaled_video=return_downscaled_video,
+            stop_on_flag=stop_on_flag,
         ):
             return
         if result.kind == "video" and (
@@ -376,13 +401,13 @@ class Media:
         if sample.flashing is not None:
             flash = sample.flashing
             result.flashing_duration_s = flash.analyzed_duration_s
+            hz = float(max(flash.max_flashes_per_sec, flash.max_red_flashes_per_sec))
+            result.flashing_hz = hz
             result.coverage["flashing_epilepsy"] = "ran"
             if flash.triggered:
                 result.hazards[video.FLASHING_HAZARD_LABEL] = {
                     "timestamp_s": flash.worst_window_start_s,
-                    "flashes_per_second": max(
-                        flash.max_flashes_per_sec, flash.max_red_flashes_per_sec
-                    ),
+                    "flashes_per_second": hz,
                 }
             if (
                 not meta.is_animated_image
@@ -414,6 +439,7 @@ class Media:
         downscale=DEFAULT_DOWNSCALE,
         cancelled=None,
         vision_backend=None,
+        stop_on_flag=False,
     ) -> MediaResult:
         """Read a stable byte snapshot, sharing a seekable source across video consumers."""
         result = MediaResult(kind)
@@ -456,9 +482,14 @@ class Media:
             if visual:
                 try:
                     self._read_visual(
-                        source, visual, result, options, cancelled,
+                        source,
+                        visual,
+                        result,
+                        options,
+                        cancelled,
                         vision_backend=vision_backend,
                         return_downscaled_video=return_downscaled_video,
+                        stop_on_flag=stop_on_flag,
                     )
                 except (ValueError, CancelledError):
                     raise

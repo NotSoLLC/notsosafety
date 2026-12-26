@@ -17,13 +17,13 @@ python -B -m pip install --no-compile './sdk/python[standard]'
 If you have a wheel, you can skip the source installation. From the directory containing the release files, verify them against a trusted copy of `SHA256SUMS` with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Then install the wheel.
 
 ```sh
-python -B -m pip install --no-compile './notsosafety-0.1.0rc1-py3-none-any.whl[standard]'
+python -B -m pip install --no-compile './notsosafety-0.1.0rc2-py3-none-any.whl[standard]'
 ```
 
 Once RC1 is on PyPI, you can install the same version from the registry.
 
 ```sh
-python -B -m pip install --no-compile 'notsosafety[standard]==0.1.0rc1'
+python -B -m pip install --no-compile 'notsosafety[standard]==0.1.0rc2'
 ```
 
 For text alone, replace `standard` with `text` in your install command. Inspect the plan and scan a message. The first scan downloads missing model files from Hugging Face.
@@ -46,6 +46,8 @@ with Scanner.from_pretrained("small", checks=Checks.only("text"), device="cpu") 
 For attachments, install `standard` and omit `checks=Checks.only("text")` when creating the scanner. Use `scanner.scan(path, text=caption)` to check a file and its caption. Bytes and in-memory buffers work too. `notsosafety scan ./uploads --json` emits one JSON record per input and writes diagnostics to stderr.
 
 ## Compare presets and a custom policy
+
+All three presets retain `text/sexual/suggestive` as a context score. The score can contribute to child safety decisions. On its own it does not flag a message. To flag it independently, set an explicit action such as `Policy("catalog", actions={"text/sexual/suggestive": "review"})`. A custom threshold for this label enables blocking in its configured scope unless you also select another action.
 
 The default preset is `standard`. For a single scan, pass `policy="strict"` to `scanner.scan()` or add `--policy strict` to the CLI. Use `scan_policies()` to compare decisions in one pass.
 

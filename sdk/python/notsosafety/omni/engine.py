@@ -284,6 +284,8 @@ class Evidence:
                 self.hits.append(dict(label=label, source=name, action="block", **details))
         if result.flashing_duration_s:
             self.coverage["flashing_epilepsy"]["analyzed_duration_s"] = result.flashing_duration_s
+        if self.coverage.get("flashing_epilepsy", {}).get("status") == "ran":
+            self.coverage["flashing_epilepsy"]["flashes_per_second"] = result.flashing_hz
         if result.pcm is not None:
             self.media["has_audio"] = True
             for name in self.enabled & {"audio_events", "audio_jumpscare", "whisper"}:
@@ -497,7 +499,7 @@ def _apply_temporal(owner, backend, evidence):
         return
     _validate_vision_scores(backend, [scores])
     owner.used.add("vision")
-    owner.observations.append(Observation("video_frame", scores, {}))
+    owner.observations.append(Observation("video_frame", scores, {"temporal": True}))
     owner.coverage["vision"]["temporal"] = {"policy": policy, "status": "ran"}
 
 

@@ -19,6 +19,54 @@ PHISH = "text/scam/phishing"
 PHOTO = "vision/medium/photo"
 
 
+@pytest.mark.parametrize("bundle", ["nano", "small", "large"])
+@pytest.mark.parametrize("preset", PRESETS)
+def test_suggestive_text_is_context_by_default(bundle, preset):
+    label = "text/sexual/suggestive"
+    rules = Rules(preset, sizes=resolve_sizes(bundle))
+    scores = {key: 0.0 for key in rules.table if key.startswith("text/")}
+    scores[label] = 0.99
+    assert rules.action(label) == "score_only"
+    for source, family in SOURCES.items():
+        if family != "text":
+            continue
+        assert label not in rules.describe_thresholds()[source]
+        obs = Observation.message(source, "summer outfit catalog", scores, {})
+        assert list(rules.evaluate([obs], scores)) == []
+    assert scores[label] == 0.99
+    prompt = Observation("prompt", scores)
+    visual = {k: 0.0 for k in rules.table if k.startswith("vision/")}
+    visual["vision/subject/minor"] = 0.9
+    hits = list(rules.evaluate([prompt, Observation("image", visual)], {**visual, **scores}))
+    assert any(h["label"] == "child_safety/cross_modal" and h["action"] == "block" for h in hits)
+    scores["text/subject/minor"] = 0.9
+    assert any(h["label"] == "child_safety/compositional" for h in rules.evaluate([prompt], scores))
+    scores["text/subject/minor"] = 0.0
+    scores["text/sexual/explicit"] = 1.0
+    assert {h["label"] for h in rules.evaluate([prompt], scores)} == {"text/sexual/explicit"}
+
+
+def test_explicit_suggestive_overrides_remain_local():
+    label = "text/sexual/suggestive"
+    scores = {k: 0.0 for k in Rules("standard").table if k.startswith("text/")}
+    scores[label] = 0.8
+    prompt = Observation("prompt", scores)
+    policy = Policy("custom", source_thresholds={"prompt": {label: 0.8}})
+    rules = Rules(policy)
+    assert [h["action"] for h in rules.evaluate([prompt], scores)] == ["block"]
+    assert not list(rules.evaluate([Observation("audio_asr", scores)], scores))
+    assert label not in rules.describe_thresholds()["audio_asr"]
+    assert label in rules.describe_thresholds()["prompt"]
+    for override in (Rules("standard", client={label: 0.8}), Rules("standard", request={label: 0.8}),
+                     Rules(Policy("custom", thresholds={label: 0.8}))):
+        assert [h["action"] for h in override.evaluate([prompt], scores)] == ["block"]
+    for action in ("review", "block", "score_only"):
+        override = Rules(Policy("custom", actions={label: action}), request={label: 0.8})
+        hits = [h["action"] for h in override.evaluate([prompt], scores)]
+        assert hits == ([] if action == "score_only" else [action])
+    assert not list(Rules("standard").evaluate([prompt], scores))
+
+
 @pytest.mark.parametrize(
     "vision,text,audio",
     list(

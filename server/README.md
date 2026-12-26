@@ -12,7 +12,7 @@ notsosafety prefetch --model small
 notsosafety-server --model small --offline --warmup
 ```
 
-Once RC1 is on PyPI, you can replace the first command with `python -B -m pip install --no-compile 'notsosafety[standard,server]==0.1.0rc1'`.
+Once RC2 is on PyPI, you can replace the first command with `python -B -m pip install --no-compile 'notsosafety[standard,server]==0.1.0rc2'`.
 
 The service keeps one scanner open per worker. Set `NOTSOSAFETY_API_KEY` to a nonempty bearer token of printable ASCII characters without spaces if you require authentication. Use TLS, request limits and authentication before accepting network traffic. Keep access logs free of credentials and request bodies.
 
@@ -78,9 +78,9 @@ Prebuilt images are published to GitHub Container Registry from the reviewed Pyt
 
 | Image tag | Platforms | Contents |
 | --- | --- | --- |
-| `ghcr.io/notsollc/notsosafety:0.1.0rc1` (`-cpu`) | `linux/amd64`, `linux/arm64` | Default CPU ONNX Runtime server with FFmpeg |
-| `ghcr.io/notsollc/notsosafety:0.1.0rc1-cuda` | `linux/amd64` | ONNX Runtime CUDA server (starts on CPU; opt in with `NOTSOSAFETY_DEVICE=cuda`) |
-| `ghcr.io/notsollc/notsosafety:0.1.0rc1-native` | `linux/amd64` | PyTorch CUDA 13 + NVDEC + compiled Rust hybrid video decoder |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc2` (`-cpu`) | `linux/amd64`, `linux/arm64` | Default CPU ONNX Runtime server with FFmpeg |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc2-cuda` | `linux/amd64` | ONNX Runtime CUDA server (starts on CPU; opt in with `NOTSOSAFETY_DEVICE=cuda`) |
+| `ghcr.io/notsollc/notsosafety:0.1.0rc2-native` | `linux/amd64` | PyTorch CUDA 13 + NVDEC + compiled Rust hybrid video decoder |
 
 Start the CPU server on loopback with a persistent model cache volume:
 
@@ -88,7 +88,7 @@ Start the CPU server on loopback with a persistent model cache volume:
 docker run --rm -p 127.0.0.1:8080:8080 \
   -e NOTSOSAFETY_API_KEY \
   -v notsosafety-cache:/srv/scanner/.cache/notsosafety \
-  ghcr.io/notsollc/notsosafety:0.1.0rc1 --model small --warmup
+  ghcr.io/notsollc/notsosafety:0.1.0rc2 --model small --warmup
 ```
 
 Or run the hardened [Compose configuration](compose.yaml) (`read_only`, dropped capabilities, health check):
@@ -103,7 +103,7 @@ For offline use, populate the selected model cache first, then mount it read-onl
 Each published manifest includes an SBOM and GitHub build provenance attestation:
 
 ```sh
-gh attestation verify oci://ghcr.io/notsollc/notsosafety:0.1.0rc1 --owner NotSoLLC
+gh attestation verify oci://ghcr.io/notsollc/notsosafety:0.1.0rc2 --owner NotSoLLC
 ```
 
 ## Build a container from source
@@ -253,7 +253,7 @@ Warmup takes place before the API accepts requests. Inspect `devices` in the pla
 After building the image and installing the Python wheel with the standard extra, prefetch the requested CPU bundles. Use Node.js, npm, Docker, FFmpeg and ffprobe on the test machine. Run from the repository root. This example uses the npm package from the [local build](../README.md#build-the-packages-from-source).
 
 ```sh
-python -I -B scripts/verify_sdk_clients.py --image notsosafety:cpu --package ./release/notsosafety-0.1.0-rc.1.tgz --bundles nano small large
+python -I -B scripts/verify_sdk_clients.py --image notsosafety:cpu --package ./release/notsosafety-0.1.0-rc.2.tgz --bundles nano small large
 ```
 
 With Docker, add `--linux-clients node:22-slim` to repeat the comparison with both Python HTTP clients inside the server image and the packed TypeScript client in the named Linux Node.js image. Supply one or more locally available, trusted image tags. The test containers share the service network namespace and use its loopback address. They receive a temporary key and a read-only directory of generated test inputs and client code. The local model cache stays with the server.

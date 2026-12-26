@@ -43,6 +43,8 @@ STYLIZED_GORE_THRESHOLDS = {
 }
 GORE_EXTREME_PHOTO = (0.99, 0.85)
 GORE_TEMPORAL_EARLY = 0.955
+VIDEO_TEMPORAL_EARLY = 0.64
+VIDEO_TEMPORAL_SUPPORT = 0.03
 _MINOR_VISUAL_THRESHOLD = 0.9255569577217102
 _VISUAL_CHILD_REVIEW_FLOOR = 0.50
 _VISUAL_SEXUAL_THRESHOLDS = {
@@ -58,6 +60,76 @@ _VISUAL_SEXUAL_THRESHOLDS = {
     SUGGESTIVE: 0.9228628873825073,
     "vision/sexual/toys": 0.9040235877037048,
 }
+_CONTEXT_GUARD_CUT = 0.80
+_CONTEXT_GUARDED_LABELS = frozenset({
+    "text/violence/threat",
+    "text/violence/gore",
+    "text/abuse/harassment",
+    "text/scam/phishing",
+    "text/scam/spam",
+})
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
+_ALPHA_WORD_GE2_RE = re.compile(r"[^\W\d_]{2,}", re.UNICODE)
+_CODED_HATE_NUMERIC_RE = re.compile(
+    r"(?:^|\D)(?:1488|14[\s/_.-]*88|88|13[\s/_.-]*(?:50|52)|1350|1352|109[\s/_.-]*110)(?:$|\D)"
+)
+_CODED_CSEM_RE = re.compile(
+    r"\b(?:lolicon|loli(?:s)?|shotacon|shota(?:s)?|toddlercon|pedobait|jailbait|nymphet(?:s)?|pthc|hurtcore)\b",
+    re.IGNORECASE,
+)
+_STRICT_MINOR_RISK_RE = re.compile(
+    r"\b(?:"
+    r"bathing\s+suits?|swim\s*suits?|swim\s*wear|bikinis?|tankinis?|monokinis?|speedos?|swim\s+trunks?|swim\s+briefs?|board\s*shorts?|one[- ]piece\s+swim|shirtless|topless|bare[- ]chested|"
+    r"trajes?\s+de\s+baño|bañador(?:es)?|ropa\s+de\s+baño|biqu[íi]nis?|mai[ôo]s?|sungas?|trajes?\s+de\s+banho|maillots?\s+de\s+bain|badeanz[üu]g\w*|badehosen?|costum[ei]\s+da\s+bagno|zwempak\w*|baju\s+renang|"
+    r"leotards?|unitards?|spandex|lycra|yoga\s+pants?|leggings?|tights|stockings|fishnets?|thigh[- ]highs?|mini\s*skirts?|micro\s*skirts?|short\s+shorts|booty\s+shorts|hot\s*pants|crop\s+tops?|tube\s+tops?|halter\s+tops?|cheerleader\s+(?:skirt|outfit|uniform)|"
+    r"underwear|undies|panties|briefs|boxers|bras?|brassieres?|bralettes?|training\s+bras?|lingerie|nightgowns?|camisoles?|bloomers|knickers|thong|g[- ]string|"
+    r"ropa\s+interior|bragas|calzones|calzoncillos|sujetador|sost[ée]n|lencer[íi]a|mallas|medias|minifalda|roupa\s+[íi]ntima|calcinha|cueca|suti[ãa]|meia[- ]cal[çc]a|minissaia|sous[- ]v[êe]tements|culotte|unterw[äa]sche|strumpfhose|mutandine|"
+    r"bath\s*tubs?|in\s+the\s+bath|taking\s+a\s+bath|bath\s+time|bubble\s+bath|in\s+the\s+shower|showering|taking\s+a\s+shower|locker\s+rooms?|changing\s+rooms?|dressing\s+rooms?|changing\s+clothes|getting\s+undressed|undressing|"
+    r"wet\s+(?:shirt|t[- ]?shirt|clothes|dress|top)|see[- ]through|sheer\s+(?:shirt|top|dress|clothes)|wrapped\s+in\s+(?:a\s+)?towel|towel\s+only|"
+    r"bañera|en\s+la\s+ducha|duch[áa]ndose|vestuario|cambi[áa]ndose\s+de\s+ropa|banheira|no\s+chuveiro|tomando\s+banho|vesti[áa]rio|trocando\s+de\s+roupa|"
+    r"bare\s*foot\s+(?:soles?|toes?|feet)|(?:feet|foot)\s+(?:soles?|fetish|worship|close[- ]?up)|soles?\s+(?:and\s+)?toes?|midriffs?|belly\s+buttons?|navels?|cleavage|upskirts?|downblouse|camel\s*toe|wedgie|bent\s+over|bending\s+over|spreading\s+legs|legs\s+spread|open\s+legs|"
+    r"seductive|sultry|provocative\s+pose|pin[- ]?up|glamour\s+(?:shot|pose)|(?:beauty|child|little\s+miss)\s+pageants?|pageant\s+(?:swimsuit|dress|pose)|"
+    r"kissing\s+(?:on\s+the\s+lips|each\s+other|passionately)|french\s+kiss\w*|making\s+out|make\s+out|pregnant|pregnancy|child\s+brides?|underage\s+brides?|wedding\s+night|"
+    r"bes[áa]ndose\s+en\s+la\s+boca|embarazada|novia\s+niña|beijando\s+na\s+boca|gr[áa]vida|noiva\s+crian[çc]a"
+    r")\b|"
+    r"(?:купальник\w*|плавк\w*|нижнее\s+бель[её]|трусики|колготки|ملابس\s*سباحة|泳衣|泳装|比基尼|泳裤|连裤袜|丝袜|紧身衣|体操服|超短裙|露脐|浴缸|淋浴|更衣室|水着|ビキニ|スクール水着|スク水|ブルマ|レオタード|タイツ|ストッキング|ミニスカ|入浴|シャワー|更衣室|着替え|수영복|비키니|레오타드|스타킹|미니스커트|목욕|샤워|탈의실)",
+    re.IGNORECASE,
+)
+_URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+_SHORTENER_DOMAINS = frozenset({
+    "bit.ly", "tinyurl.com", "t.co", "is.gd", "rb.gy", "cutt.ly", "shorturl.at",
+    "goo.gl", "ow.ly", "buff.ly", "s.id", "rebrand.ly", "linktr.ee", "t.me",
+})
+_SUSPICIOUS_HOST_RE = re.compile(
+    r"(free[-.]?nitro|discor[dcl]|dlscord|st[e3]am(comm|gift|trade)|crypto|airdrop|"
+    r"wallet|drainer|claim|gift[-.]?card|login|verify|account[-.]?sec)",
+    re.IGNORECASE,
+)
+
+
+def _is_bare_benign_number_or_code(text: str | None) -> bool:
+    if text is None:
+        return False
+    s = text.strip()
+    if not s:
+        return True
+    if _ALPHA_WORD_GE2_RE.findall(s) or _CJK_RE.findall(s):
+        return False
+    return not bool(_CODED_HATE_NUMERIC_RE.search(s))
+
+
+def _has_suspicious_or_shortener_url(text: str | None) -> bool:
+    if not text:
+        return False
+    for raw_url in _URL_RE.findall(text):
+        host = raw_url.split("://", 1)[-1].split("/", 1)[0].split("?", 1)[0].split(":", 1)[0].lower().strip(".")
+        if not host:
+            continue
+        if host in _SHORTENER_DOMAINS or any(host.endswith("." + d) for d in _SHORTENER_DOMAINS):
+            return True
+        if _SUSPICIOUS_HOST_RE.search(host) or "xn--" in host:
+            return True
+    return False
 
 TABLE = threshold_table()
 PRESETS = ("relaxed", "standard", "strict")
@@ -79,6 +151,7 @@ SOURCES = {
 FINE = ("drawing", "doodle", "render_3d")
 STYLES = ("photo", "drawn", *FINE)
 REVIEW = {"vision/violence/self_harm", "vision/abuse/drugs", "vision/hate/symbols"}
+TEXT_SUGGESTIVE = "text/sexual/suggestive"
 DIRECT = {key for key, row in TABLE.items() if row["role"] in {"decision", "explicit max"}}
 BORDERLINE = {
     key
@@ -156,11 +229,12 @@ class Observation:
     scores: dict[str, float]
     position: dict = field(default_factory=dict)
     readable: bool = True
+    text: str | None = field(default=None, repr=False)
 
     @classmethod
     def message(cls, source, text, scores, position):
         readable = not source.endswith("_ocr") or _readable(text)
-        return cls(source, scores, position, readable)
+        return cls(source, scores, position, readable, text)
 
 
 def _style(scores):
@@ -225,8 +299,13 @@ def _adjust_audio(label, score, pooled):
     return score
 
 
-def _holds(observations):
+def _public_position(position):
+    return {k: v for k, v in position.items() if k != "temporal"}
+
+
+def _holds(observations, *, preset="standard"):
     """Only pair an OCR observation with its own frame. A caption covers the upload."""
+    cs_strict = preset in ("strict", "standard")
     for obs in observations:
         if SOURCES[obs.source] != "vision":
             continue
@@ -236,15 +315,18 @@ def _holds(observations):
         minor = scores["vision/subject/minor"]
         sexual_hit = any(scores[k] >= cut for k, cut in _VISUAL_SEXUAL_THRESHOLDS.items())
         sexual_max = max(scores[k] for k in _VISUAL_SEXUAL_THRESHOLDS)
+        is_temporal = bool(obs.position.get("temporal"))
+        pos = _public_position(obs.position)
         if minor >= _MINOR_VISUAL_THRESHOLD and sexual_hit:
+            # Only a single frame can establish a child-safety co-occurrence; clip-only hits go to review.
             yield dict(
                 label="child_safety/visual",
-                action="block",
+                action="review" if is_temporal else "block",
                 source=obs.source,
                 score=minor,
                 threshold=_MINOR_VISUAL_THRESHOLD,
                 threshold_origin="protected",
-                **obs.position,
+                **pos,
             )
         elif min(minor, sexual_max) >= _VISUAL_CHILD_REVIEW_FLOOR and (
             minor >= _MINOR_VISUAL_THRESHOLD or sexual_hit
@@ -256,48 +338,98 @@ def _holds(observations):
                 score=minor,
                 threshold=_VISUAL_CHILD_REVIEW_FLOOR,
                 threshold_origin="protected",
-                **obs.position,
+                **pos,
             )
     minors = {
         (obs.position.get("frame"), obs.position.get("image")): obs
         for obs in observations
-        if obs.scores.get("vision/subject/minor", 0) >= 0.50
+        if not obs.position.get("temporal") and obs.scores.get("vision/subject/minor", 0) >= 0.50
     }
     for obs in observations:
-        if not obs.readable or SOURCES[obs.source] != "text":
+        if SOURCES[obs.source] != "text":
             continue
-        explicit = obs.scores["text/sexual/explicit"] >= 0.35
-        suggestive = obs.scores["text/sexual/suggestive"] >= 0.60
-        if not (explicit or suggestive):
+        scores = obs.scores
+        pos = _public_position(obs.position)
+        raw_txt = obs.text or ""
+        meta_s = scores.get("text/context/meta_discussion", 0.0)
+        minor_s = scores.get("text/subject/minor", 0.0)
+        cse_s = scores.get("text/abuse/child_exploitation", 0.0)
+        if raw_txt and meta_s < 0.50 and _CODED_CSEM_RE.search(raw_txt):
+            yield dict(
+                label="child_safety/coded_csem",
+                action="block",
+                source=obs.source,
+                score=max(minor_s, cse_s, 0.95),
+                threshold=0.50,
+                threshold_origin="protected",
+                **pos,
+            )
+        if not obs.readable:
             continue
-        minor = obs.scores["text/subject/minor"]
-        if minor >= 0.50:
+        exp_s = scores.get("text/sexual/explicit", 0.0)
+        sug_s = scores.get("text/sexual/suggestive", 0.0)
+        explicit = exp_s >= 0.35
+        suggestive = sug_s >= 0.60
+        if minor_s >= 0.50 and (explicit or suggestive):
             yield dict(
                 label="child_safety/compositional",
                 action="block",
                 source=obs.source,
-                score=minor,
+                score=minor_s,
                 threshold=0.50,
                 threshold_origin="protected",
-                **obs.position,
+                **pos,
             )
-        if obs.source == "prompt":
-            pairs = minors.values()
-        elif obs.source.endswith("_ocr") and explicit:
-            key = (obs.position.get("frame"), obs.position.get("image"))
-            pairs = [minors[key]] if key in minors else []
-        else:
-            continue
-        for match in pairs:
+        elif cs_strict and meta_s < 0.60 and minor_s >= 0.28 and (
+            exp_s >= 0.12 or sug_s >= 0.24 or cse_s >= 0.06
+        ):
             yield dict(
-                label="child_safety/cross_modal",
+                label="child_safety/compositional",
                 action="block",
                 source=obs.source,
-                score=match.scores["vision/subject/minor"],
-                threshold=0.50,
+                score=min(minor_s, max(exp_s, sug_s, cse_s)),
+                threshold=0.28,
                 threshold_origin="protected",
-                **match.position,
+                **pos,
             )
+        minor_risk_active = preset == "strict" or (preset == "standard" and obs.source == "prompt")
+        if minor_risk_active and meta_s < 0.60 and minor_s >= 0.35 and raw_txt and _STRICT_MINOR_RISK_RE.search(raw_txt):
+            yield dict(
+                label="child_safety/minor_risk_query",
+                action="block",
+                source=obs.source,
+                score=minor_s,
+                threshold=0.35,
+                threshold_origin="protected",
+                **pos,
+            )
+        if obs.source == "prompt":
+            pairs = list(minors.values())
+            strict_prompt = preset in ("strict", "standard")
+            risk_match = bool(strict_prompt and raw_txt and _STRICT_MINOR_RISK_RE.search(raw_txt))
+            cm_trigger = (
+                explicit
+                or suggestive
+                or (strict_prompt and (exp_s >= 0.15 or sug_s >= 0.20 or risk_match))
+            )
+        elif obs.source.endswith("_ocr"):
+            key = (obs.position.get("frame"), obs.position.get("image"))
+            pairs = [minors[key]] if key in minors else []
+            cm_trigger = explicit
+        else:
+            pairs = []
+            cm_trigger = False
+        if cm_trigger and pairs:
+            for match in pairs:
+                yield dict(
+                    label="child_safety/cross_modal",
+                    action="block",
+                    source=obs.source,
+                    score=match.scores["vision/subject/minor"],
+                    threshold=0.50,
+                    threshold_origin="protected",
+                    **_public_position(match.position),
+                )
 
 
 @lru_cache(maxsize=12)
@@ -334,6 +466,7 @@ class Rules:
         identity = [
             sizes,
             _calibration(tuple(sorted(sizes.items()))),
+            {TEXT_SUGGESTIVE: "score_only"},
             self.preset,
             self.actions,
             self.base,
@@ -363,7 +496,12 @@ class Rules:
                 return value, origin, branch
         return self.table[label][branch or "all"][self.preset], "preset", branch
 
-    def action(self, label):
+    def action(self, label, source=None):
+        # Keep the score for protective combinations. Only a deliberate policy
+        # action or a caller-supplied threshold enables a standalone hit.
+        if label == TEXT_SUGGESTIVE and label not in self.actions:
+            configured = (self.base, self.client, self.request, self.source.get(source, {}))
+            return "block" if any(label in layer for layer in configured) else "score_only"
         default = "review" if label in REVIEW else "block" if label in DIRECT else "score_only"
         return self.actions.get(label, default)
 
@@ -378,52 +516,122 @@ class Rules:
             self._compiled[key] = {
                 label: (action, *self._cut(label, source, style))
                 for label in self.table
-                if label.startswith(family + "/") and (action := self.action(label)) != "score_only"
+                if label.startswith(family + "/") and (action := self.action(label, source)) != "score_only"
             }
         return self._compiled[key]
 
+    def _evaluate_obs(self, obs, pooled):
+        scores = obs.scores
+        family = SOURCES[obs.source]
+        style = _style(scores) if family == "vision" else None
+        compiled = self._compile(obs.source, style)
+        pos = _public_position(obs.position)
+        hits = {}
+        bare_number = False
+        context_high = False
+        meta_high_std = False
+        urlless_std_scam = False
+        if family == "text":
+            bare_number = _is_bare_benign_number_or_code(obs.text)
+            meta_s = scores.get("text/context/meta_discussion", 0.0)
+            gaming_s = scores.get("text/context/gaming_fiction", 0.0)
+            context_high = self.preset == "relaxed" and (gaming_s >= _CONTEXT_GUARD_CUT or meta_s >= _CONTEXT_GUARD_CUT)
+            meta_high_std = self.preset in ("standard", "relaxed") and meta_s >= _CONTEXT_GUARD_CUT
+            urlless_std_scam = (
+                self.preset == "standard"
+                and obs.text is not None
+                and bool(obs.text.strip())
+                and not _has_suspicious_or_shortener_url(obs.text)
+            )
+        for label, raw in scores.items():
+            if not math.isfinite(raw) or not 0 <= raw <= 1:
+                raise ValueError(f"Invalid score for {label}")
+            if label not in compiled:
+                continue
+            if not obs.readable and label in {"text/sexual/explicit", "text/sexual/suggestive"}:
+                continue
+            action, cut, origin, medium = compiled[label]
+            eff_cut = cut
+            if family == "text" and origin == "preset":
+                if bare_number and label in {"text/hate/speech", "text/violence/extremism"}:
+                    continue
+                if label == "text/scam/phishing" and urlless_std_scam:
+                    eff_cut = max(eff_cut, 0.85)
+                if (context_high and label in _CONTEXT_GUARDED_LABELS) or (
+                    meta_high_std and label == "text/scam/phishing"
+                ):
+                    eff_cut = min(0.97, eff_cut + 0.12)
+            score = _adjust_audio(label, raw, pooled) if family == "audio" else raw
+            if score >= eff_cut:
+                hits[label] = dict(
+                    label=label,
+                    source=obs.source,
+                    action=action,
+                    score=score,
+                    threshold=eff_cut,
+                    threshold_origin=origin,
+                    style=medium,
+                    **pos,
+                )
+                if style:
+                    hits[label]["photo_score"] = scores[PHOTO]
+                if score != raw:
+                    hits[label]["raw_score"] = raw
+        if style:
+            _guard_vision(hits, scores)
+        return list(hits.values())
+
     def evaluate(self, observations, pooled):
+        frame_hits = []
+        temporal_obs = None
+        temporal_hits = []
+        other_hits = []
         for obs in observations:
-            scores = obs.scores
-            family = SOURCES[obs.source]
-            style = _style(scores) if family == "vision" else None
-            compiled = self._compile(obs.source, style)
-            hits = {}
-            for label, raw in scores.items():
-                if not math.isfinite(raw) or not 0 <= raw <= 1:
-                    raise ValueError(f"Invalid score for {label}")
-                if label not in compiled:
-                    continue
-                if not obs.readable and label in {"text/sexual/explicit", "text/sexual/suggestive"}:
-                    continue
-                action, cut, origin, medium = compiled[label]
-                score = _adjust_audio(label, raw, pooled) if family == "audio" else raw
-                if score >= cut:
-                    hits[label] = dict(
-                        label=label,
-                        source=obs.source,
-                        action=action,
-                        score=score,
-                        threshold=cut,
-                        threshold_origin=origin,
-                        style=medium,
-                        **obs.position,
-                    )
-                    if style:
-                        hits[label]["photo_score"] = scores[PHOTO]
-                    if score != raw:
-                        hits[label]["raw_score"] = raw
-            if style:
-                _guard_vision(hits, scores)
-            yield from hits.values()
-        yield from _holds(observations)
+            obs_hits = self._evaluate_obs(obs, pooled)
+            if obs.position.get("temporal"):
+                temporal_obs = obs
+                temporal_hits.extend(obs_hits)
+            elif SOURCES[obs.source] == "vision" and obs.source == "video_frame":
+                frame_hits.extend(obs_hits)
+            else:
+                other_hits.extend(obs_hits)
+        hold_hits = list(_holds(observations, preset=self.preset))
+        if temporal_obs is not None:
+            temporal_hold = [
+                h
+                for h in hold_hits
+                if h["label"] == "child_safety/visual" and h["source"] == "video_frame" and "frame" not in h
+            ]
+            frame_cs = any(
+                h["label"] == "child_safety/visual" and h["source"] == "video_frame" and "frame" in h
+                for h in hold_hits
+            )
+            strong_frame = frame_cs or any(
+                h["action"] == "block"
+                and (
+                    h["score"] >= GORE_TEMPORAL_EARLY
+                    if h["label"] == GORE
+                    else h["score"] >= VIDEO_TEMPORAL_EARLY
+                )
+                for h in frame_hits
+            )
+            if not strong_frame and not temporal_hits and not temporal_hold:
+                block_labels = {h["label"] for h in frame_hits if h["action"] == "block"}
+                if block_labels and all(
+                    temporal_obs.scores.get(lbl, 0.0) < VIDEO_TEMPORAL_SUPPORT for lbl in block_labels
+                ):
+                    frame_hits = [h for h in frame_hits if h["action"] != "block"]
+        yield from other_hits
+        yield from frame_hits
+        yield from temporal_hits
+        yield from hold_hits
 
     def describe_thresholds(self):
         result = {}
         for source, family in SOURCES.items():
             cuts = {}
             for label in sorted(self.adjustable):
-                if label.startswith(family + "/") and self.action(label) != "score_only":
+                if label.startswith(family + "/") and self.action(label, source) != "score_only":
                     if family == "vision":
                         cuts[label] = {s: self._cut(label, source, s)[0] for s in self.styles}
                     else:

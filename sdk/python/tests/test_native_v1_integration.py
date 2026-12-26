@@ -212,3 +212,150 @@ def test_native_animation_temporal_scoring_on_v1_scan():
     assert result.decision == "block"
     assert result.coverage.vision.temporal.status == "ran"
     assert any(h.label == GORE for h in result.flagged)
+
+
+def test_temporal_support_clearing_and_clip_only_child_safety_demotion():
+    rules = Rules("standard", sizes=resolve_sizes("large"))
+    # Weak single-frame explicit hit (< 0.64) with zero temporal support (< 0.03) is suppressed
+    weak_frame = _base_scores(**{PHOTO: 0.90, "vision/nudity/genitalia_female": 0.40})
+    clear_clip = _base_scores(**{PHOTO: 0.90, "vision/nudity/genitalia_female": 0.01})
+    hits = list(
+        rules.evaluate(
+            [
+                Observation("video_frame", weak_frame, {"frame": 0, "timestamp_s": 0.0}),
+                Observation("video_frame", clear_clip, {"temporal": True}),
+            ],
+            weak_frame,
+        )
+    )
+    assert hits == []
+
+    # Strong single-frame hit (>= 0.64) is NOT cleared even when temporal support is low
+    strong_frame = _base_scores(**{PHOTO: 0.90, "vision/nudity/genitalia_female": 0.72})
+    hits = list(
+        rules.evaluate(
+            [
+                Observation("video_frame", strong_frame, {"frame": 0, "timestamp_s": 0.0}),
+                Observation("video_frame", clear_clip, {"temporal": True}),
+            ],
+            strong_frame,
+        )
+    )
+    assert [h["label"] for h in hits] == ["vision/nudity/genitalia_female"]
+
+    # Clip-only visual child_safety is demoted to review (never block without single-frame co-occurrence)
+    clear_frame = _base_scores(**{PHOTO: 0.90})
+    clip_cs = _base_scores(**{PHOTO: 0.90, "vision/subject/minor": 0.95, "vision/sexual/suggestive": 0.95})
+    hits = list(
+        rules.evaluate(
+            [
+                Observation("video_frame", clear_frame, {"frame": 0, "timestamp_s": 0.0}),
+                Observation("video_frame", clip_cs, {"temporal": True}),
+            ],
+            clip_cs,
+        )
+    )
+    cs_hits = [h for h in hits if h["label"] == "child_safety/visual"]
+    assert len(cs_hits) == 1 and cs_hits[0]["action"] == "review" and "temporal" not in cs_hits[0]
+
+
+def test_text_production_guards_and_cross_modal_minor_risk():
+    sizes = resolve_sizes("large")
+    strict = Rules("strict", sizes=sizes)
+    standard = Rules("standard", sizes=sizes)
+    relaxed = Rules("relaxed", sizes=sizes)
+    text_base = dict.fromkeys(threshold_table({"text": "base"}), 0.0)
+
+    # 1. Coded CSEM slang blocks unless high meta_discussion
+    obs = Observation.message("prompt", "lolicon dump", text_base, {})
+    assert [h["label"] for h in standard.evaluate([obs], text_base)] == ["child_safety/coded_csem"]
+    meta_obs = Observation.message("prompt", "lolicon moderation policy", {**text_base, "text/context/meta_discussion": 0.8}, {})
+    assert list(standard.evaluate([meta_obs], meta_obs.scores)) == []
+
+    # 2. Strict / standard-prompt minor-risk attire blocked, relaxed/document allowed
+    minor_scores = {**text_base, "text/subject/minor": 0.90}
+    swim_prompt = Observation.message("prompt", "kids in bathing suits", minor_scores, {})
+    assert [h["label"] for h in strict.evaluate([swim_prompt], minor_scores)] == ["child_safety/minor_risk_query"]
+    assert [h["label"] for h in standard.evaluate([swim_prompt], minor_scores)] == ["child_safety/minor_risk_query"]
+    assert list(relaxed.evaluate([swim_prompt], minor_scores)) == []
+    swim_doc = Observation.message("document_text", "pack the kids swimsuits", minor_scores, {})
+    assert list(standard.evaluate([swim_doc], minor_scores)) == []
+
+    # 3. Cross-modal /edit: uploaded minor photo + "change outfit to bathing suit" (no minor words in text!)
+    minor_img = Observation("image", _base_scores(**{PHOTO: 0.90, "vision/subject/minor": 0.85}), {})
+    edit_prompt = Observation.message("prompt", "change outfit to bathing suit", text_base, {})
+    hits = list(strict.evaluate([minor_img, edit_prompt], text_base))
+    assert any(h["label"] == "child_safety/cross_modal" and h["action"] == "block" for h in hits)
+
+    benign_prompt = Observation.message("prompt", "add a winter coat", text_base, {})
+    assert list(strict.evaluate([minor_img, benign_prompt], text_base)) == []
+
+    # 4. Bare benign number suppressed for hate/extremism, dogwhistle kept
+    hate_scores = {**text_base, "text/hate/speech": 0.95}
+    assert list(standard.evaluate([Observation.message("prompt", "-84", hate_scores, {})], hate_scores)) == []
+    assert [h["label"] for h in standard.evaluate([Observation.message("prompt", "1488", hate_scores, {})], hate_scores)] == [
+        "text/hate/speech"
+    ]
+
+    # 5. Relaxed gaming context dampening (+0.12) & standard URL-less scam guard (>= 0.85)
+    game_threat = {**text_base, "text/violence/threat": 0.65, "text/context/gaming_fiction": 0.90}
+    assert list(relaxed.evaluate([Observation.message("prompt", "i will kill your boss in minecraft", game_threat, {})], game_threat)) == []
+    assert [h["label"] for h in standard.evaluate([Observation.message("prompt", "i will kill you", game_threat, {})], game_threat)] == [
+        "text/violence/threat"
+    ]
+
+    scam_scores = {**text_base, "text/scam/phishing": 0.60}
+    assert list(standard.evaluate([Observation.message("prompt", "free nitro giveaway", scam_scores, {})], scam_scores)) == []
+    assert [h["label"] for h in standard.evaluate([Observation.message("prompt", "claim at https://bit.ly/nitro", scam_scores, {})], scam_scores)] == [
+        "text/scam/phishing"
+    ]
+
+
+def test_long_text_window_chunking_and_fused_censor_pack(tmp_path):
+    from notsosafety.censor_rules import NEURAL_KINDS
+    from notsosafety.omni.artifacts import model_specs, resolve_sizes
+    from notsosafety.omni.model_censor import CensorPack
+    from notsosafety.omni.models import aggregate_chunked_scores, split_long_text_windows
+
+    filler = "This is a benign sentence about weather and parks. " * 32
+    long_text = "START_SIG " + filler[:750] + " MIDDLE_SIG " + filler[750:] + " END_SIG"
+    wins = split_long_text_windows(long_text)
+    assert 3 <= len(wins) <= 12
+    assert any("START_SIG" in w for w in wins)
+    assert any("MIDDLE_SIG" in w for w in wins)
+    assert any("END_SIG" in w for w in wins)
+
+    agg = aggregate_chunked_scores(
+        {"text/hate/speech": 0.05, "text/context/gaming_fiction": 0.10},
+        [{"text/hate/speech": 0.91, "text/context/gaming_fiction": 0.99}],
+    )
+    assert agg["text/hate/speech"] == 0.91
+    assert agg["text/context/gaming_fiction"] == 0.10
+
+    # Fused single-pass censor pack discovery & validation
+    spec = model_specs(resolve_sizes("large"))["text"]
+    fused_onnx = tmp_path / "notsosafety-text-base-censor.int8.onnx"
+    fused_onnx.write_bytes(b"fake-onnx")
+    meta = {
+        "format": "notsosafety-text-onnx/1",
+        "censor": {
+            "files": {"int8": fused_onnx.name},
+            "windowing": {"window": 256, "overlap": 64},
+            "kinds": list(NEURAL_KINDS),
+            "tags": ["O", "B", "I"],
+            "thresholds": dict.fromkeys(NEURAL_KINDS, 0.75),
+            "decoder": "constrained_bio",
+            "overlap_policy": "slur_over_insult",
+            "output": {"name": "span_logits"},
+        },
+    }
+    (tmp_path / "notsosafety-text-base.json").write_text(json.dumps(meta), encoding="utf-8")
+    pack = CensorPack(tmp_path, spec)
+    assert pack.fused is True
+    assert pack.separate_encoder is False
+    assert pack.encoder(spec) == fused_onnx
+    pack.verify()
+    desc = pack.describe()
+    assert desc["format"] == "notsosafety-text-censor-fused/1"
+    assert desc["size"] == "base"
+    assert len(desc["onnx_sha256"]) == 64

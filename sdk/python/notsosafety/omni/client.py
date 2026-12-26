@@ -609,6 +609,8 @@ class Scanner:
                 entry.neural = bool(self._censor and job.masking.neural)
                 try:
                     sampling = job.sampling
+                    if job.stop and not job.return_downscaled_video:
+                        sampling = {**sampling, "stop_on_flag": True}
                     if job.return_downscaled_image or job.return_downscaled_video:
                         sampling = {
                             **sampling,

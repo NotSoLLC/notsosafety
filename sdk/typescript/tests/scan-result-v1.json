@@ -116,7 +116,7 @@
     "network": "offline",
     "policy": "standard",
     "policy_preset": "standard",
-    "policy_revision": "sdk-1-d947c911e2df9bfb",
+    "policy_revision": "sdk-1-ff9027624ca29e3a",
     "requested_device": "cpu",
     "return_flagged_frames": false,
     "sampling": "balanced",

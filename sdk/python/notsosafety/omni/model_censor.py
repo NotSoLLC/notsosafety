@@ -212,37 +212,135 @@ def _check_config(config, spec):
             raise ValueError("Invalid token classifier file")
 
 
+def _check_fused_config(root, meta, spec):
+    size = spec["size"]
+    variant = spec["precision"]
+    censor = meta.get("censor")
+    if (
+        not isinstance(meta, dict)
+        or meta.get("format") != "notsosafety-text-onnx/1"
+        or not isinstance(censor, dict)
+    ):
+        raise ValueError("Invalid fused token classifier metadata")
+    files = censor.get("files")
+    if not isinstance(files, dict):
+        raise ValueError("Missing fused token classifier files")
+    rel = files.get(variant) or files.get("fp32")
+    if not isinstance(rel, str) or not rel or "/" in rel or "\\" in rel or rel in (".", ".."):
+        raise ValueError("Invalid fused token classifier path")
+    onnx_path = root / rel
+    if not onnx_path.is_file():
+        raise ValueError("Missing fused token classifier ONNX file")
+    kinds = censor.get("kinds")
+    thresholds = censor.get("thresholds")
+    win = censor.get("windowing") or {"window": 256, "overlap": 64}
+    output = censor.get("output") or {}
+    if (
+        censor.get("tags") != ["O", "B", "I"]
+        or censor.get("overlap_policy") != "slur_over_insult"
+        or censor.get("decoder") != "constrained_bio"
+        or not isinstance(kinds, list)
+        or tuple(kinds) not in (NEURAL_KINDS, NEURAL_KINDS[:6])
+        or not isinstance(thresholds, dict)
+        or set(thresholds) != set(kinds)
+        or any(type(v) not in (float, int) or not 0 <= v <= 1 for v in thresholds.values())
+        or output.get("name") != "span_logits"
+        or not isinstance(win, dict)
+        or type(win.get("window")) is not int
+        or type(win.get("overlap")) is not int
+        or not (0 <= win["overlap"] < win["window"] - 2)
+    ):
+        raise ValueError("Incompatible fused token classifier metadata")
+    expected_stem = f"notsosafety-text-{size}"
+    if not onnx_path.name.startswith(expected_stem):
+        raise ValueError("Fused token classifier size mismatch")
+    pad_id = 0
+    tok_cfg_path = root / "tokenizer_config.json"
+    if tok_cfg_path.is_file():
+        tok_cfg = json.loads(tok_cfg_path.read_text(encoding="utf-8"))
+        pad_tok = tok_cfg.get("pad_token")
+        if isinstance(pad_tok, str):
+            pad_id = pad_tok
+    return {
+        "size": size,
+        "revision": spec["revision"],
+        "onnx_path": onnx_path,
+        "kinds": tuple(kinds),
+        "thresholds": {k: float(v) for k, v in thresholds.items()},
+        "window": int(win["window"]),
+        "overlap": int(win["overlap"]),
+        "pad_token": pad_id,
+    }
+
+
 class CensorPack:
     """A local classifier and encoder, with no downloads or implicit device changes."""
 
     def __init__(self, directory, spec):
         if spec["precision"] != "int8":
             raise ValueError("Local censoring requires Text on CPU")
-        self.root = Path(directory).expanduser() / spec["size"]
-        try:
-            wrapper = json.loads((self.root / "censor.json").read_text(encoding="utf-8"))
-            self._format = wrapper["format"]
-            self._exclusions = None
-            if self._format == "notsosafety-text-censor/3":
-                self._exclusions = _exclusions(self.root, wrapper)
-                self._exclusions_digest = wrapper["insult_exclusions"]["sha256"]
-                config = wrapper["classifier"]
-            else:
-                config = wrapper
-            encoder_spec = _encoder_spec(config, spec)
-            _check_config(config, encoder_spec)
-        except (OSError, TypeError, KeyError, ValueError) as exc:
-            raise ValueError("Missing or incompatible local token classifier") from exc
-        self._config = config
-        self.separate_encoder = encoder_spec is not spec
+        base = Path(directory).expanduser()
+        self.root = base / spec["size"]
+        self.fused = False
+        self._fused_info = None
+        self._fused_sha256 = None
+        self._exclusions = None
+        self._config = None
+        self.separate_encoder = False
         self._encoder_session = None
-        self.kinds = frozenset(config["kinds"])
         self._session = None
         self._verifier = None
         self._lock = Lock()
         self._checked = set()
 
+        pack_meta = self.root / "censor.json"
+        if pack_meta.is_file():
+            try:
+                wrapper = json.loads(pack_meta.read_text(encoding="utf-8"))
+                self._format = wrapper["format"]
+                if self._format == "notsosafety-text-censor/3":
+                    self._exclusions = _exclusions(self.root, wrapper)
+                    self._exclusions_digest = wrapper["insult_exclusions"]["sha256"]
+                    config = wrapper["classifier"]
+                else:
+                    config = wrapper
+                encoder_spec = _encoder_spec(config, spec)
+                _check_config(config, encoder_spec)
+            except (OSError, TypeError, KeyError, ValueError) as exc:
+                raise ValueError("Missing or incompatible local token classifier") from exc
+            self._config = config
+            self.separate_encoder = encoder_spec is not spec
+            self.kinds = frozenset(config["kinds"])
+            return
+
+        # Optional single-pass fused export (`notsosafety-text-{size}.json` + `-censor.<variant>.onnx`).
+        meta_name = f"notsosafety-text-{spec['size']}.json"
+        fused_root = self.root if (self.root / meta_name).is_file() else base
+        fused_meta_path = fused_root / meta_name
+        if not fused_meta_path.is_file():
+            raise ValueError("Missing or incompatible local token classifier")
+        try:
+            meta = json.loads(fused_meta_path.read_text(encoding="utf-8"))
+            self._fused_info = _check_fused_config(fused_root, meta, spec)
+        except (OSError, TypeError, KeyError, ValueError) as exc:
+            raise ValueError("Missing or incompatible local token classifier") from exc
+        self.root = fused_root
+        self.fused = True
+        self._format = "notsosafety-text-censor-fused/1"
+        self.kinds = frozenset(self._fused_info["kinds"])
+
     def describe(self):
+        if self.fused:
+            info = self._fused_info
+            return {
+                "format": self._format,
+                "size": info["size"],
+                "revision": info["revision"],
+                "device": "cpu",
+                "separate_encoder": False,
+                "kinds": list(info["kinds"]),
+                **({"onnx_sha256": self._fused_sha256} if self._fused_sha256 else {}),
+            }
         return {
             "format": self._format,
             **({"insult_exclusions_sha256": self._exclusions_digest} if self._exclusions else {}),
@@ -269,12 +367,27 @@ class CensorPack:
 
     def verify(self):
         with self._lock:
+            if self.fused:
+                path = self._fused_info["onnx_path"]
+                if not path.is_file() or path.stat().st_size <= 0:
+                    raise ValueError("Missing or corrupt local token classifier")
+                if self._fused_sha256 is None:
+                    digest = hashlib.sha256()
+                    with path.open("rb") as stream:
+                        while chunk := stream.read(1024 * 1024):
+                            digest.update(chunk)
+                    self._fused_sha256 = digest.hexdigest()
+                return
             self._file("encoder.onnx")
             self._file("classifier.onnx")
             if "verifier" in self._config:
                 self._file("verifier.onnx")
 
     def encoder(self, spec):
+        if self.fused:
+            if spec["size"] != self._fused_info["size"]:
+                raise ValueError("Incompatible token classifier size")
+            return self._fused_info["onnx_path"]
         _check_config(self._config, spec)
         with self._lock:
             return self._file("encoder.onnx")
@@ -348,7 +461,66 @@ class CensorPack:
             self._verifier = None
             self._checked.clear()
 
+    def _score_fused(self, model, text, *, limit):
+        import numpy as np
+
+        from ..text_censor import decode_neural, windows
+
+        info = self._fused_info
+        tokens = model.tokenizer.encode(text)
+        if len(tokens) > limit:
+            raise ValueError(f"Text exceeds the limit of {limit} tokens")
+        ids = tokens.ids
+        n = len(ids) - 2
+        run_options = getattr(model, "_run_options", None)
+
+        def feed(sequence):
+            batch = np.asarray([sequence], dtype=np.int64)
+            return {"input_ids": batch, "attention_mask": np.ones_like(batch)}
+
+        width = info["window"] - 2
+        if n <= width and n > 0:
+            scores, span_out = model.session.run(["probs", "span_logits"], feed(ids), run_options=run_options)
+            scores = model.checked(scores, 1)
+            owned_logits = span_out[0, 1 : 1 + n, :]
+        else:
+            scores = model.predict(**feed(ids))
+            owned_logits = None
+        named = model.named(scores[0])
+        try:
+            if n < 1:
+                return named, []
+            if tokens.special_tokens_mask != [1] + [0] * n + [1]:
+                raise ValueError("Unexpected token boundaries")
+            if owned_logits is None:
+                pad_tok = info["pad_token"]
+                pad_id = (model.tokenizer.token_to_id(pad_tok) or 0) if isinstance(pad_tok, str) else int(pad_tok)
+                win_chunks = []
+                for a, b, lo, hi in windows(n, width, info["overlap"]):
+                    chunk = [ids[0], *ids[1 + a : 1 + b], ids[-1]]
+                    win_chunks.append((chunk, 1 + lo - a, lo, hi - lo))
+                max_w = max(len(c[0]) for c in win_chunks)
+                b_ids = np.full((len(win_chunks), max_w), pad_id, dtype=np.int64)
+                b_mask = np.zeros((len(win_chunks), max_w), dtype=np.int64)
+                for idx, (chunk, *_) in enumerate(win_chunks):
+                    b_ids[idx, : len(chunk)] = chunk
+                    b_mask[idx, : len(chunk)] = 1
+                (span_batch,) = model.session.run(
+                    ["span_logits"],
+                    {"input_ids": b_ids, "attention_mask": b_mask},
+                    run_options=run_options,
+                )
+                owned_logits = np.empty((n, 3 * len(info["kinds"])), dtype=np.float32)
+                for idx, (_, off, dst, num) in enumerate(win_chunks):
+                    owned_logits[dst : dst + num] = span_batch[idx, off : off + num]
+            spans = decode_neural(text, tokens.offsets[1:-1], owned_logits, info["kinds"], info["thresholds"])
+        except Exception:  # noqa: BLE001 - preserve valid original moderation on a token-only failure
+            return named, None
+        return named, spans
+
     def score(self, model, text, *, limit, threads):
+        if self.fused:
+            return self._score_fused(model, text, limit=limit)
         import numpy as np
 
         from ..text_censor import windows

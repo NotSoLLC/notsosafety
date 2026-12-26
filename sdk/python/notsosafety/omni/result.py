@@ -122,10 +122,12 @@ class ScanResult:
 def pool(observations):
     sources, worst = {}, {}
     for obs in observations:
-        source = sources.setdefault(obs.source, {})
+        key_source = "video_temporal" if obs.position.get("temporal") else obs.source
+        source = sources.setdefault(key_source, {})
         for key, value in obs.scores.items():
             source[key] = max(source.get(key, value), value)
-            worst[key] = max(worst.get(key, value), value)
+            if key_source != "video_temporal":
+                worst[key] = max(worst.get(key, value), value)
     return sources, worst
 
 
@@ -275,6 +277,12 @@ def attach_frames(results, frames, observations, max_count, max_bytes):
 def assemble(coverage, evidence, settings, rules, elapsed_ms):
     sources, scores = pool(evidence.observations)
     hits = [*evidence.hits, *rules.evaluate(evidence.observations, scores)]
+    temporal = sources.get("video_temporal")
+    if temporal:
+        for hit in hits:
+            label = hit["label"]
+            if hit.get("source") == "video_frame" and "frame" not in hit and label in temporal:
+                scores[label] = max(scores.get(label, 0.0), float(hit.get("score", temporal[label])))
     errors = [
         Record(stage=key, reason=entry.get("reason", "failed"))
         for key, entry in coverage.items()

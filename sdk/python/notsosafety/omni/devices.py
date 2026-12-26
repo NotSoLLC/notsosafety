@@ -848,7 +848,7 @@ class _Session:
                 return None, False, "coreml_shape_unavailable"
         return self._accelerated(device, output_names, inputs), False, None
 
-    def run(self, output_names, inputs):
+    def run(self, output_names, inputs, *, run_options=None):
         reason = None
         specialized = False
         partition = None
@@ -923,12 +923,16 @@ class _Session:
                 import numpy as np
 
                 parts = [
-                    self.raw.run(output_names, {key: value[i : i + 1] for key, value in inputs.items()})
+                    self.raw.run(
+                        output_names,
+                        {key: value[i : i + 1] for key, value in inputs.items()},
+                        run_options,
+                    )
                     for i in range(inputs["input_ids"].shape[0])
                 ]
                 output = [np.concatenate(rows, axis=0) for rows in zip(*parts, strict=True)]
             else:
-                output = self.raw.run(output_names, inputs)
+                output = self.raw.run(output_names, inputs, run_options)
         precision = self.cpu_precision if device == "cpu" else self.precision
         self.owner._record(
             self.stage,

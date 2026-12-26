@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 readme = "PYPI.md"
 license-files = ["LICENSE", "NOTICE"]
 name = "notsosafety"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 authors = [{ name = "NotSoCompany" }]
 description = "Scan text, images, video, audio and attachments locally or through a self-hosted API"
 requires-python = ">=3.10"
