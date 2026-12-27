@@ -793,11 +793,17 @@ class _Session:
         if one_window or (self.stage == "vision" and device == "coreml"):
             # Bound native memory for large Vision tiles. For Audio Base,
             # switching window counts repeatedly triggers costly shape changes.
-            name, batch = next(iter(inputs.items()))
+            batch = next(iter(inputs.values()))
             if batch.shape[0] > 1 and (one_window or batch.shape[-1] >= 384):
                 import numpy as np
 
-                parts = [session.run(output_names, {name: item[None]}) for item in batch]
+                # Keep each audio length paired with its own spectrogram.
+                if any(value.shape[0] != len(batch) for value in inputs.values()):
+                    raise ValueError("Mismatched input batch sizes")
+                parts = [
+                    session.run(output_names, {name: value[i : i + 1] for name, value in inputs.items()})
+                    for i in range(len(batch))
+                ]
                 return [np.concatenate(rows, axis=0) for rows in zip(*parts, strict=True)], count
         return session.run(output_names, inputs), count
 
@@ -919,20 +925,17 @@ class _Session:
         if device == "cpu":
             partition = None
             count = 0
+            options = () if run_options is None else (run_options,)
             if self._single_text_rows and inputs["input_ids"].shape[0] > 1:
                 import numpy as np
 
                 parts = [
-                    self.raw.run(
-                        output_names,
-                        {key: value[i : i + 1] for key, value in inputs.items()},
-                        run_options,
-                    )
+                    self.raw.run(output_names, {key: value[i : i + 1] for key, value in inputs.items()}, *options)
                     for i in range(inputs["input_ids"].shape[0])
                 ]
                 output = [np.concatenate(rows, axis=0) for rows in zip(*parts, strict=True)]
             else:
-                output = self.raw.run(output_names, inputs, run_options)
+                output = self.raw.run(output_names, inputs, *options)
         precision = self.cpu_precision if device == "cpu" else self.precision
         self.owner._record(
             self.stage,

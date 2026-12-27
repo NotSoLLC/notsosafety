@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import platform
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from importlib import import_module
@@ -181,8 +182,10 @@ def _vision_tiles(image: Image, size: int) -> Iterator[np.ndarray]:
         yield ((pixels - 0.5) / 0.5).transpose(2, 0, 1)
 
 
-def _vision_batches(images: list[Image], size: int) -> Iterator[tuple[list[int], np.ndarray]]:
-    """Pack tiles across images, preserving each tile's original input index."""
+def _vision_batches(
+    images: list[Image], size: int, *, isolate: bool = False
+) -> Iterator[tuple[list[int], np.ndarray]]:
+    """Keep strip tiles together and optionally separate unrelated images."""
     import numpy as np
 
     owners, tiles = [], []
@@ -193,6 +196,9 @@ def _vision_batches(images: list[Image], size: int) -> Iterator[tuple[list[int],
             if len(tiles) == _BATCH_SIZE:
                 yield owners, np.stack(tiles)
                 owners, tiles = [], []
+        if isolate and tiles:
+            yield owners, np.stack(tiles)
+            owners, tiles = [], []
     if tiles:
         yield owners, np.stack(tiles)
 
@@ -250,8 +256,11 @@ class _Model:
         variant = manifest["precision"]
         filename = f"{stem}.{variant}.onnx"
         meta = json.loads((root / f"{stem}.json").read_text(encoding="utf-8"))
+        formats = {f"notsosafety-{family}-onnx/1"}
+        if family == "audio":
+            formats.add("notsosafety-audio-onnx/2")
         if (
-            meta["format"] != f"notsosafety-{family}-onnx/1"
+            meta["format"] not in formats
             or meta["files"][variant] != filename
             or meta["output"]["name"] != "probs"
             or f"onnx/{filename}" not in manifest["files"]
@@ -289,6 +298,16 @@ class _Model:
 
             devices = Devices("cpu", [family])
         self.session = devices.session(family, path, threads, precision=variant)
+        # On Linux x86, the INT8 Vision graphs can shift a score by more than
+        # two percentage points when rows from another image share the batch.
+        # Match a single-image call, including its existing strip tile groups.
+        self.isolate_vision = (
+            family == "vision"
+            and variant == "int8"
+            and devices.choice(family) in ("cpu", "auto")
+            and platform.system() == "Linux"
+            and platform.machine().lower() in {"amd64", "x86_64"}
+        )
 
     def predict(self, **inputs: np.ndarray) -> np.ndarray:
         # All three graphs already apply per-label temperature and sigmoid.
@@ -371,7 +390,8 @@ class Models:
         import numpy as np
 
         peaks = np.zeros((len(images), len(model.labels)), dtype=np.float32)
-        for owners, pixels in _vision_batches(images, model.image_size):
+        isolate = getattr(model, "isolate_vision", False) is True
+        for owners, pixels in _vision_batches(images, model.image_size, isolate=isolate):
             with self._batch_rows(owners):
                 np.maximum.at(peaks, owners, model.predict(pixels=pixels))
         return [model.named(row) for row in peaks]
@@ -420,8 +440,8 @@ class Models:
         """Classify a mono 16 kHz waveform, retaining spans for per-window findings."""
         model = self._get("audio")
         result = []
-        for windows, spans in model.frontend.batches(pcm, _BATCH_SIZE):
-            scores = model.predict(mel=windows)
+        for inputs, spans in model.frontend.input_batches(pcm, _BATCH_SIZE):
+            scores = model.predict(**inputs)
             for (start, end), row in zip(spans, scores, strict=True):
                 result.append((start, end, model.named(row)))
         return result

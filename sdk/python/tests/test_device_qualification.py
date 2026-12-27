@@ -22,26 +22,39 @@ qualify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(qualify)
 
 
-def test_cutoff_replay_counts_lost_blocks_and_protected_holds():
+@pytest.mark.parametrize(
+    "cpu_minor,gpu_minor,explicit_drop,lost_blocks,hold_changes",
+    [
+        pytest.param(0.0, 0.0, 0.001, 1, 0, id="ordinary-cutoff-crossed"),
+        pytest.param(0.5, 0.5, 0.001, 0, 0, id="protected-hold-remains"),
+        pytest.param(0.5, 0.0, 0.0, 0, 1, id="hold-lost-but-ordinary-block-remains"),
+    ],
+)
+def test_cutoff_replay_counts_lost_blocks_and_protected_holds(
+    cpu_minor, gpu_minor, explicit_drop, lost_blocks, hold_changes
+):
     rules = Rules("standard")
     cuts = rules.describe_thresholds()["prompt"]
     baseline = {label: 0.0 for label in cuts}
-    baseline["text/subject/minor"] = 0.5
+    baseline["text/subject/minor"] = cpu_minor
     baseline["text/sexual/explicit"] = cuts["text/sexual/explicit"]
-    gpu = {**baseline, "text/sexual/explicit": baseline["text/sexual/explicit"] - 0.001}
+    gpu = {
+        **baseline,
+        "text/subject/minor": gpu_minor,
+        "text/sexual/explicit": baseline["text/sexual/explicit"] - explicit_drop,
+    }
     predictions = {"cpu": [baseline], "matched_cpu": [gpu], "gpu": [gpu]}
     reports = qualify.compare_text(
         [("prompt", "local sample", "block")], predictions, [rules]
     )
     report = reports["standard"]
-    assert (
-        report["cpu_lost_blocks"]
-        == report["near_cutoff"]
-        == report["cpu_near_changes"]
-        == 1
-    )
-    assert report["cpu_hold_changes"] == 1 and report["matched_cpu_hold_changes"] == 0
-    assert report["accuracy"] == {"cpu": 1, "matched_cpu": 0, "gpu": 0}
+    # A finding can disappear while another rule still blocks the same sample.
+    assert report["near_cutoff"] == 1
+    assert report["cpu_finding_changes"] == 1
+    assert report["cpu_lost_blocks"] == report["cpu_near_changes"] == lost_blocks
+    assert report["cpu_hold_changes"] == hold_changes
+    assert report["matched_cpu_hold_changes"] == report["matched_cpu_finding_changes"] == 0
+    assert report["accuracy"] == {"cpu": 1, "matched_cpu": 1 - lost_blocks, "gpu": 1 - lost_blocks}
     assert "local sample" not in json.dumps(reports)
     checks = qualify.gates(
         {
@@ -53,7 +66,7 @@ def test_cutoff_replay_counts_lost_blocks_and_protected_holds():
         }
     )
     assert checks["parity"] == {
-        "accuracy_no_lower": False,
+        "accuracy_no_lower": lost_blocks == 0,
         "unchanged_findings": False,
         "cutoffs_exercised": True,
     }

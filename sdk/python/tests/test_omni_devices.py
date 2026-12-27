@@ -112,6 +112,43 @@ def fake_ort(monkeypatch):
 
 
 @pytest.mark.parametrize("device", ["cpu", "auto"])
+@pytest.mark.parametrize("size", ["large", "small", "nano"])
+def test_vision_cpu_keeps_int8_images_independent(tmp_path, fake_ort, monkeypatch, device, size):
+    np = pytest.importorskip("numpy")
+    image = pytest.importorskip("PIL.Image")
+    from notsosafety.omni.artifacts import threshold_table
+    from notsosafety.omni.models import Models
+
+    labels = list(threshold_table({"vision": size}))
+    stem = f"notsosafety-vision-{size}"
+    precision = MANIFEST["models"]["vision-" + size]["precision"]
+    root = tmp_path / "onnx"
+    root.mkdir()
+    (root / (stem + ".json")).write_text(json.dumps({
+        "format": "notsosafety-vision-onnx/1", "image_size": 4, "labels": labels,
+        "files": {precision: f"{stem}.{precision}.onnx"}, "output": {"name": "probs"},
+    }))
+    sizes = resolve_sizes(size)
+    owner = Devices(device, ["vision"], sizes=sizes)
+    models = Models(lambda _: tmp_path, devices=owner, sizes=sizes)
+    calls = []
+
+    def run(names, feed):
+        pixels = feed["pixels"]
+        calls.append(len(pixels))
+        return [np.repeat((pixels[:, 0, 0, 0:1] + 1) / 2, len(labels), axis=1)]
+
+    try:
+        monkeypatch.setattr(models._get("vision").session.raw, "run", run)
+        items = [image.new("RGB", (4, 4), color) for color in ("black", "red", "blue")]
+        results = models.vision_batch(items)
+        assert [r[labels[0]] for r in results] == [0, 1, 0]
+        assert calls == ([1, 1, 1] if precision == "int8" else [3])
+    finally:
+        models.close()
+
+
+@pytest.mark.parametrize("device", ["cpu", "auto"])
 def test_int8_text_preserves_individual_scores_and_row_order(fake_ort, monkeypatch, device):
     np = pytest.importorskip("numpy")
     # An unqualified batch on a selected CUDA graph uses its CPU sibling.
@@ -760,7 +797,8 @@ def test_cli_specialization_is_local_and_opt_in(fake_ort, monkeypatch, capsys):
     assert not fake_ort.attempted
 
 
-def test_audio_base_avoids_expensive_fixed_programs(fake_ort, monkeypatch):
+@pytest.mark.parametrize("with_lengths", [False, True])
+def test_audio_base_avoids_expensive_fixed_programs(fake_ort, monkeypatch, with_lengths):
     monkeypatch.setattr(devices.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(devices.platform, "machine", lambda: "arm64")
     stage = "audio_events"
@@ -773,12 +811,18 @@ def test_audio_base_avoids_expensive_fixed_programs(fake_ort, monkeypatch):
         assert feed["mel"].shape == (1, 64, 1008)
         calls.append(outputs)
         sample = feed["mel"][:, 0, 0]
+        if with_lengths:
+            np.testing.assert_array_equal(feed["valid_frames"], sample + 1)
+        else:
+            assert "valid_frames" not in feed
         return [sample, -sample]
 
     monkeypatch.setattr(session.raw, "run", run)
     for batch in (1, 2, 8):
         values = np.arange(batch)
         feed = {"mel": np.broadcast_to(values[:, None, None], (batch, 64, 1008))}
+        if with_lengths:
+            feed["valid_frames"] = values + 1
         first, second = session.run(["scores", "other"], feed)
         np.testing.assert_array_equal(first, values)
         np.testing.assert_array_equal(second, -values)

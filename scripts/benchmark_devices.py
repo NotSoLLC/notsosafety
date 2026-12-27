@@ -100,9 +100,9 @@ def inputs(family, directory, metadata, *, mixed_shapes=False):
         seconds = np.arange(16000, dtype=np.float32) / 16000
         pcm = 0.2 * np.sin(2 * np.pi * 440 * seconds)
         frontend = AudioFrontend(metadata)
-        yield {"mel": next(frontend.batches(pcm, 1))[0]}
+        yield next(frontend.input_batches(pcm, 1))[0]
         if mixed_shapes:
-            yield {"mel": next(frontend.batches(np.tile(pcm, 13), 2))[0]}
+            yield next(frontend.input_batches(np.tile(pcm, 13), 2))[0]
 
 
 def cases(args):

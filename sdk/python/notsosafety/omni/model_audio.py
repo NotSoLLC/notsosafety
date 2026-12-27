@@ -9,14 +9,31 @@ import numpy as np
 
 class AudioFrontend:
     def __init__(self, meta: dict) -> None:
+        version = meta.get("format", "notsosafety-audio-onnx/1")
+        self.with_lengths = version == "notsosafety-audio-onnx/2"
+        if not self.with_lengths and version != "notsosafety-audio-onnx/1":
+            raise ValueError("Unsupported audio model format")
         self.rate = int(meta["sample_rate"])
         self.fft = int(meta["n_fft"])
         self.hop = int(meta["hop_length"])
         self.target = int(meta["target_frames"])
         self.step = int(meta["hop_frames"])
         self.top_db = float(meta["top_db"])
-        if self.rate != 16000 or self.fft != meta["win_length"] or not 0 < self.step <= self.target:
+        if self.rate != 16000 or self.fft != meta["win_length"] or self.hop <= 0 or not 0 < self.step <= self.target:
             raise ValueError("Unsupported audio frontend")
+        lengths = meta.get("valid_frames")
+        if self.with_lengths:
+            if (
+                not isinstance(lengths, dict)
+                or lengths.get("name") != "valid_frames"
+                or lengths.get("dtype") != "int64"
+                or lengths.get("shape") != ["batch"]
+                or lengths.get("minimum") != 1
+                or lengths.get("maximum") != self.target
+            ):
+                raise ValueError("Invalid valid-frame input")
+        elif lengths is not None:
+            raise ValueError("Unexpected valid-frame input for a legacy graph")
 
         # Periodic Hann and unnormalized HTK triangular filters.
         phase = np.arange(self.fft, dtype=np.float32) * np.float32(2 * np.pi / self.fft)
@@ -48,14 +65,25 @@ class AudioFrontend:
     def batches(
         self, pcm: np.ndarray, batch_size: int
     ) -> Iterator[tuple[np.ndarray, list[tuple[float, float]]]]:
+        """Retain the original feature-only interface for spectrogram comparisons."""
+        for inputs, spans in self.input_batches(pcm, batch_size):
+            yield inputs["mel"], spans
+
+    def input_batches(
+        self, pcm: np.ndarray, batch_size: int
+    ) -> Iterator[tuple[dict[str, np.ndarray], list[tuple[float, float]]]]:
+        """Build versioned model inputs with one exact frame count per window."""
+        if batch_size < 1:
+            raise ValueError("Audio batch size must be positive")
         pcm = np.asarray(pcm, dtype=np.float32)
         if pcm.ndim != 1 or not pcm.size or not np.isfinite(pcm).all():
             raise ValueError("Audio requires nonempty, finite mono PCM")
         duration = len(pcm) / self.rate
         db = self._spectrogram(pcm)
+        # Only a clip shorter than one window is padded. Long recordings
+        # finish with a full overlapping window aligned to the last frame.
+        valid_frames = min(db.shape[1], self.target)
         if db.shape[1] < self.target:
-            # The ONNX graph has no padding mask. Match its standalone loader
-            # by using the clip floor and reporting only the real duration.
             db = np.pad(db, ((0, 0), (0, self.target - db.shape[1])), constant_values=db.min())
 
         last = db.shape[1] - self.target
@@ -66,5 +94,8 @@ class AudioFrontend:
             windows.append(db[:, start:end])
             spans.append((start * self.hop / self.rate, min(end * self.hop / self.rate, duration)))
             if len(windows) == batch_size or start == last:
-                yield np.stack(windows), spans
+                inputs = {"mel": np.stack(windows)}
+                if self.with_lengths:
+                    inputs["valid_frames"] = np.full(len(windows), valid_frames, dtype=np.int64)
+                yield inputs, spans
                 windows, spans = [], []
