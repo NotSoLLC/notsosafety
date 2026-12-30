@@ -6,7 +6,9 @@ Scan messages, images, video, audio and attachments for moderation. Run the mode
 
 ## Try a local scan
 
-Use Python 3.11 or newer for untrusted uploads. Python 3.10 supports the HTTP client and trusted local inputs. See [Security and privacy](https://github.com/NotSoLLC/notsosafety/blob/main/docs/security.md#python-and-untrusted-uploads) for details. Install the first release candidate with the `text` extra for a local CPU scan.
+Use Python 3.11 or newer for untrusted uploads. Python 3.10 supports the HTTP client and trusted local inputs. See [Security and privacy](https://github.com/NotSoLLC/notsosafety/blob/main/docs/security.md#python-and-untrusted-uploads) for details.
+
+For a local CPU scan, install the [RC2 wheel](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2) with the `text` extra. The registry commands below apply once RC2 is available on PyPI. To install from the downloaded wheel, replace `notsosafety[text]==0.1.0rc2` with `./notsosafety-0.1.0rc2-py3-none-any.whl[text]` and keep the quotes.
 
 ```sh
 python -B -m pip install --no-compile "notsosafety[text]==0.1.0rc2"

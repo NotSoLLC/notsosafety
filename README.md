@@ -2,7 +2,7 @@
 
 Scan messages, images, video, audio and documents for moderation. Python can run the models locally. Python and Node.js can also send inputs to a self-hosted HTTP server.
 
-**Release candidate 2** pairs Python `0.1.0rc2` on PyPI with Node.js `0.1.0-rc.2` on npm. You can also use the source checkout or [build the packages locally](#build-the-packages-from-source).
+**[Release candidate 2](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2)** includes the Python `0.1.0rc2` wheel and source archive, the Node.js `0.1.0-rc.2` package and their SHA-256 checksums. You can also [build the packages locally](#build-the-packages-from-source).
 
 | Start here | What you can do |
 | --- | --- |
@@ -21,7 +21,7 @@ notsosafety scan --model small --only text --text "A walk in the park." --json
 
 The first scan downloads the model from Hugging Face. The message stays on your machine. The decision can be `clear`, `review`, `block` or `incomplete`. Check `coverage` and `errors` to see which checks ran.
 
-## RC1 support matrix
+## Runtime support
 
 The [CI workflow](.github/workflows/ci.yml) targets Linux, Windows and macOS. The table lists the versions configured for testing. Check the workflow results for the revision you plan to use.
 

@@ -8,22 +8,16 @@ Use `Scanner` or `AsyncScanner` to run checks locally or [connect to a self-host
 
 Use Python 3.11 or newer in a virtual environment for [untrusted uploads](../../docs/security.md#python-and-untrusted-uploads). Python 3.10 supports the HTTP client and trusted local inputs. The `standard` extra runs the models on CPU. Install FFmpeg and ffprobe on your executable search path for video and compressed audio.
 
-To try the first release candidate (RC1) before publication, install the Python package from the repository root or the top level of the full SDK source archive.
+To try RC2 from source, run this command from the repository root or the top level of the full SDK source archive.
 
 ```sh
 python -B -m pip install --no-compile './sdk/python[standard]'
 ```
 
-If you have a wheel, you can skip the source installation. From the directory containing the release files, verify them against a trusted copy of `SHA256SUMS` with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Then install the wheel.
+You can also download the wheel and `SHA256SUMS` from the [RC2 release](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2). In the download directory, compare the output of `shasum -a 256 notsosafety-0.1.0rc2-py3-none-any.whl` on macOS or `sha256sum notsosafety-0.1.0rc2-py3-none-any.whl` on Linux with the matching entry. Then install the wheel.
 
 ```sh
 python -B -m pip install --no-compile './notsosafety-0.1.0rc2-py3-none-any.whl[standard]'
-```
-
-Once RC1 is on PyPI, you can install the same version from the registry.
-
-```sh
-python -B -m pip install --no-compile 'notsosafety[standard]==0.1.0rc2'
 ```
 
 For text alone, replace `standard` with `text` in your install command. Inspect the plan and scan a message. The first scan downloads missing model files from Hugging Face.
@@ -97,6 +91,8 @@ See [example policies](examples/policies.json) for different thresholds by image
 Select a different checkpoint for any family, for example `Scanner.from_pretrained("small", text="base", audio_events="base")`. Nano Vision has four labels. Check available labels with `plan()` before defining custom thresholds. Default checks include Vision, messages, OCR, QR content, acoustic events, media hazards, attachment structure, document contents, credential exposure and brand impersonation. Use `checks=Checks.only("text", "vision")` to limit work, or pass `disable={"ocr"}` to an individual scan.
 
 Models download from pinned Hugging Face revisions when first needed. To provision an offline installation, run `notsosafety prefetch --model small` with the same checks and device selection, then use `--offline` or `local_files_only=True`. Artifacts are verified using file sizes and SHA-256 digests. Pass `cache_dir` to choose another cache. Keep this directory writable during provisioning.
+
+For Text Small and Base, the SDK downloads the root `config.json` from a separately pinned revision. It contains the same ONNX metadata as the file in `onnx/` and uses the same cache location. An existing verified cache needs no further downloads.
 
 See [Security and privacy](../../docs/security.md) for details on network modes, local checks and antivirus setup. [Signed reputation updates](../../docs/intelligence.md) explains how to update a local database separately from scans.
 

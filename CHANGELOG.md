@@ -1,5 +1,16 @@
 # NotSoSafety SDK release notes
 
+## Python 0.1.0rc2 and Node.js 0.1.0-rc.2
+
+[Download RC2](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2) and review your policies on representative inputs before upgrading.
+
+- The Python scanner now checks overlapping sections of messages longer than 280 characters and keeps context scores from the full message. Compatible ONNX packs can classify and mask text in one pass.
+- The built-in policies now report `text/sexual/suggestive` as a score without taking action on that label alone. Child safety rules still use the score. Set an explicit action or threshold if your policy requires one.
+- Video scans consider evidence across sampled frames and report clip scores under `video_temporal`. Audio scans pass the number of valid frames in each window to models that support it. Older audio models still work.
+- On Linux x86-64, the CPU and automatic routes score unrelated INT8 images separately to keep results consistent across batches.
+- Text Small and Base now fetch their ONNX metadata from the model's root `config.json` on Hugging Face. The weights, tokenizer, checksums and offline cache paths are unchanged.
+- Fixed handling of Unix socket paths in the Windows CLI.
+
 ## Python 0.1.0rc1 and Node.js 0.1.0-rc.1
 
 - Updated the pinned Vision checkpoints (`vision-nano`, `vision-small` and `vision-large`) to `v0.11-preview` (`b18fef08e4c0de8ec87cf0e3e38a2af0a2799f76`, `ada246be334c88ed68efa75c2552ac2f244753dd` and `86a6f4642c308c362d2944102d020da25fd759d0`), updated the pinned Small and Base Text checkpoints to `v0.12-preview` (`61a32a90eb5c8296c059de5dbc71fb0ead941b17` and `8c9f4319b2c4438679ee054e227440ede8457298`), added the `v0.12-preview` tapped encoder digests while preserving compatibility with `v0.10-preview` and `v0.11-preview` local masking packs, and refreshed all Vision and Text policy preset tables (`sdk-1-d947c911e2df9bfb`).
@@ -10,7 +21,7 @@
 - Both HTTP clients use the [version 1 API](server/README.md#http-contract). Check the [compatibility guide](docs/compatibility.md) and inspect `plan()` for server capabilities before requesting optional output.
 - RC1 raises minimum dependency versions. Use Python 3.11 or newer for [untrusted uploads](docs/security.md#python-and-untrusted-uploads). Python 3.10 remains available for the HTTP client and trusted local inputs.
 - TypeScript now rejects `stopOnFlag: true` in `scanPolicies()` because comparisons require complete scoring. Omit the option on comparisons. Explicit values require a server with overrides enabled, even for `false`. Single scans still accept `true` when overrides are enabled.
-- CPU remains the default for local scans and the server. Treat Core ML, CUDA and DirectML as experimental. Forced CUDA has changed decisions compared with CPU. See the [runtime support matrix](README.md#rc1-support-matrix) and [device benchmarks](docs/python-device-benchmarks.md).
+- CPU remains the default for local scans and the server. Treat Core ML, CUDA and DirectML as experimental. Forced CUDA has changed decisions compared with CPU. See the [runtime support matrix](README.md#runtime-support) and [device benchmarks](docs/python-device-benchmarks.md).
 - When upgrading from an earlier preview, compare decisions and coverage on representative inputs, especially near custom thresholds. Review the [changes to standard checks and custom callbacks](#before-upgrading).
 
 ## Python 0.1.0a15

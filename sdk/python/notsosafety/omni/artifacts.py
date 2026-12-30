@@ -110,8 +110,9 @@ class Artifacts:
         with self._lock:
             if family not in self._ready:
                 model = self.models[family]
-                root = self.root / family / model["revision"]
-                base = f"https://huggingface.co/{model['repo']}/resolve/{model['revision']}"
+                revision = model["revision"]
+                root = self.root / family / revision
+                base = f"https://huggingface.co/{model['repo']}/resolve"
                 for name, spec in model["files"].items():
                     # Auto must be able to use the ordinary CPU export for unqualified
                     # shapes and failed placements, even if the accelerator file is absent.
@@ -119,9 +120,12 @@ class Artifacts:
                     sibling = fallback(family, root / name) if fallback else None
                     if sibling:
                         path, _, cpu_spec = sibling
-                        _ensure(path, f"{base}/onnx/{path.name}", cpu_spec, self.offline)
+                        _ensure(path, f"{base}/{revision}/onnx/{path.name}", cpu_spec, self.offline)
+                    # Text publishes the same descriptor at config.json in a later
+                    # revision. Keep the original cache path and checksum for offline use.
+                    source = spec.get("source", f"{revision}/{name}")
                     try:
-                        _ensure(root / name, f"{base}/{name}", spec, self.offline)
+                        _ensure(root / name, f"{base}/{source}", spec, self.offline)
                     except OSError:
                         if not sibling:
                             raise

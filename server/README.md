@@ -4,7 +4,7 @@ The server accepts text and attachments on the operator's infrastructure. Use th
 
 ## Start on loopback
 
-For [untrusted uploads](../docs/security.md#python-and-untrusted-uploads), use Python 3.11 or newer and a current Pillow release in a virtual environment. Restrict Python 3.10 to trusted inputs. Install FFmpeg and ffprobe for video and compressed audio. To try RC1 on CPU before publication, run the following commands from the repository root.
+For [untrusted uploads](../docs/security.md#python-and-untrusted-uploads), use Python 3.11 or newer and a current Pillow release in a virtual environment. Restrict Python 3.10 to trusted inputs. Install FFmpeg and ffprobe for video and compressed audio. To try RC2 on CPU, run the following commands from the repository root.
 
 ```sh
 python -B -m pip install --no-compile './sdk/python[standard,server]'
@@ -12,7 +12,7 @@ notsosafety prefetch --model small
 notsosafety-server --model small --offline --warmup
 ```
 
-Once RC2 is on PyPI, you can replace the first command with `python -B -m pip install --no-compile 'notsosafety[standard,server]==0.1.0rc2'`.
+If you downloaded the [RC2 wheel](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2), run `python -B -m pip install --no-compile './notsosafety-0.1.0rc2-py3-none-any.whl[standard,server]'` from its directory in place of the first command.
 
 The service keeps one scanner open per worker. Set `NOTSOSAFETY_API_KEY` to a nonempty bearer token of printable ASCII characters without spaces if you require authentication. Use TLS, request limits and authentication before accepting network traffic. Keep access logs free of credentials and request bodies.
 

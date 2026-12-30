@@ -89,6 +89,7 @@
       "precision": "int8",
       "files": {
         "onnx/notsosafety-text-small.json": {
+          "source": "2c702f34800beb1af906927a4a45cccbee31daf8/config.json",
           "size": 4781,
           "sha256": "8c446a4d08337c0106f5affc53d6770a5e1d7627ac2cf7c58c6430c488ac3a3c"
         },
@@ -112,6 +113,7 @@
       "precision": "int8",
       "files": {
         "onnx/notsosafety-text-base.json": {
+          "source": "bbbe74c334cce3daf08896abc073f7d8886d29dc/config.json",
           "size": 4756,
           "sha256": "839c569ccc84166f661620054d4a307da0d90c92a1dbcc08a0575703226585dd"
         },
