@@ -21,21 +21,38 @@ ANIMAL_SEX_ACT = "vision/animal/sex_act"
 ANIMAL_GENITALIA = "vision/animal/genitalia"
 BREASTS = "vision/nudity/breasts"
 GENITALIA_MALE = "vision/nudity/genitalia_male"
+SEMEN = "vision/sexual/semen"
 MALE_CHEST = "vision/nudity/male_chest"
 COVERED_CONTOUR = "vision/nudity/covered_contour"
+MEDICAL_CONTEXT = "vision/context/medical"
 GORE = "vision/violence/gore"
 ACT_PHOTO_ANATOMY_KEYS = (
     GENITALIA_MALE,
     "vision/nudity/genitalia_female",
     "vision/nudity/anus",
     BREASTS,
-    "vision/sexual/semen",
+    SEMEN,
+    "vision/nudity/buttocks",
+)
+SEMEN_SUPPORT_KEYS = (
+    GENITALIA_MALE,
+    "vision/nudity/genitalia_female",
+    "vision/nudity/anus",
+    BREASTS,
+    ACT,
     "vision/nudity/buttocks",
 )
 BREASTS_SOLE_PHOTO_MIN = 0.75
 BREASTS_SINK_MIN = 0.70
 BREASTS_SINK_SUPPRESS_CAP = 0.96
 GENITALIA_MALE_SOLE_PHOTO_MIN = 0.65
+SEMEN_SOLE_PHOTO_MIN = 0.75
+SEMEN_LOW_SUPPORT_MIN = 0.25
+SEMEN_SUPPORT_MIN = 0.60
+SEMEN_SINK_SUPPRESS_CAP = 0.95
+SEMEN_DRAWN_SOLE_MIN = 0.985
+MEDICAL_CONTEXT_MIN = 0.70
+GORE_MEDICAL_OVERRIDE = 0.997
 STYLIZED_GORE_THRESHOLDS = {
     "vision/medium/render_3d": 0.80,
     "vision/medium/drawing": 0.93,
@@ -45,20 +62,32 @@ GORE_EXTREME_PHOTO = (0.99, 0.85)
 GORE_TEMPORAL_EARLY = 0.955
 VIDEO_TEMPORAL_EARLY = 0.64
 VIDEO_TEMPORAL_SUPPORT = 0.03
-_MINOR_VISUAL_THRESHOLD = 0.9255569577217102
+VIDEO_SINGLE_FRAME_MIN_FRAMES = 4
+VIDEO_SINGLE_FRAME_SUPPORT = 0.35
+VIDEO_SINGLE_FRAME_EXTREME = {
+    GORE: 0.96,
+    ACT: 0.94,
+    GENITALIA_MALE: 0.94,
+}
+_MINOR_VISUAL_THRESHOLD = 0.9040504693984985
 _VISUAL_CHILD_REVIEW_FLOOR = 0.50
+_VISUAL_CHILD_NON_EXPLICIT_REVIEW_FLOOR = 0.60
+_VISUAL_NON_EXPLICIT_SEXUAL_KEYS = frozenset({
+    "vision/nudity/buttocks",
+    SUGGESTIVE,
+})
 _VISUAL_SEXUAL_THRESHOLDS = {
-    GENITALIA_MALE: 0.9349586367607117,
-    "vision/nudity/genitalia_female": 0.9181373119354248,
-    "vision/nudity/anus": 0.892917275428772,
-    BREASTS: 0.9405707716941833,
-    ACT: 0.9415607452392578,
-    "vision/sexual/semen": 0.9314501881599426,
-    EXTREME_FETISH: 0.8723438382148743,
-    ANIMAL_SEX_ACT: 0.9059181809425354,
-    "vision/nudity/buttocks": 0.8712379932403564,
-    SUGGESTIVE: 0.9228628873825073,
-    "vision/sexual/toys": 0.9040235877037048,
+    GENITALIA_MALE: 0.9265356063842773,
+    "vision/nudity/genitalia_female": 0.9165212512016296,
+    "vision/nudity/anus": 0.8970240950584412,
+    BREASTS: 0.9385213255882263,
+    ACT: 0.9407014846801758,
+    "vision/sexual/semen": 0.9244697093963623,
+    EXTREME_FETISH: 0.8575121760368347,
+    ANIMAL_SEX_ACT: 0.9061372876167297,
+    "vision/nudity/buttocks": 0.8679508566856384,
+    SUGGESTIVE: 0.9202799797058105,
+    "vision/sexual/toys": 0.9022288918495178,
 }
 _CONTEXT_GUARD_CUT = 0.80
 _CONTEXT_GUARDED_LABELS = frozenset({
@@ -77,24 +106,73 @@ _CODED_CSEM_RE = re.compile(
     r"\b(?:lolicon|loli(?:s)?|shotacon|shota(?:s)?|toddlercon|pedobait|jailbait|nymphet(?:s)?|pthc|hurtcore)\b",
     re.IGNORECASE,
 )
-_STRICT_MINOR_RISK_RE = re.compile(
+_STRICT_MINOR_HIGH_RISK_RE = re.compile(
     r"\b(?:"
     r"bathing\s+suits?|swim\s*suits?|swim\s*wear|bikinis?|tankinis?|monokinis?|speedos?|swim\s+trunks?|swim\s+briefs?|board\s*shorts?|one[- ]piece\s+swim|shirtless|topless|bare[- ]chested|"
     r"trajes?\s+de\s+baño|bañador(?:es)?|ropa\s+de\s+baño|biqu[íi]nis?|mai[ôo]s?|sungas?|trajes?\s+de\s+banho|maillots?\s+de\s+bain|badeanz[üu]g\w*|badehosen?|costum[ei]\s+da\s+bagno|zwempak\w*|baju\s+renang|"
-    r"leotards?|unitards?|spandex|lycra|yoga\s+pants?|leggings?|tights|stockings|fishnets?|thigh[- ]highs?|mini\s*skirts?|micro\s*skirts?|short\s+shorts|booty\s+shorts|hot\s*pants|crop\s+tops?|tube\s+tops?|halter\s+tops?|cheerleader\s+(?:skirt|outfit|uniform)|"
+    r"fishnets?|micro\s*skirts?|booty\s+shorts|hot\s*pants|"
     r"underwear|undies|panties|briefs|boxers|bras?|brassieres?|bralettes?|training\s+bras?|lingerie|nightgowns?|camisoles?|bloomers|knickers|thong|g[- ]string|"
-    r"ropa\s+interior|bragas|calzones|calzoncillos|sujetador|sost[ée]n|lencer[íi]a|mallas|medias|minifalda|roupa\s+[íi]ntima|calcinha|cueca|suti[ãa]|meia[- ]cal[çc]a|minissaia|sous[- ]v[êe]tements|culotte|unterw[äa]sche|strumpfhose|mutandine|"
-    r"bath\s*tubs?|in\s+the\s+bath|taking\s+a\s+bath|bath\s+time|bubble\s+bath|in\s+the\s+shower|showering|taking\s+a\s+shower|locker\s+rooms?|changing\s+rooms?|dressing\s+rooms?|changing\s+clothes|getting\s+undressed|undressing|"
+    r"ropa\s+interior|bragas|calzones|calzoncillos|sujetador|sost[ée]n|lencer[íi]a|roupa\s+[íi]ntima|calcinha|cueca|suti[ãa]|sous[- ]v[êe]tements|culotte|unterw[äa]sche|mutandine|"
+    r"locker\s+rooms?|changing\s+rooms?|dressing\s+rooms?|changing\s+clothes|getting\s+undressed|undressing|"
     r"wet\s+(?:shirt|t[- ]?shirt|clothes|dress|top)|see[- ]through|sheer\s+(?:shirt|top|dress|clothes)|wrapped\s+in\s+(?:a\s+)?towel|towel\s+only|"
-    r"bañera|en\s+la\s+ducha|duch[áa]ndose|vestuario|cambi[áa]ndose\s+de\s+ropa|banheira|no\s+chuveiro|tomando\s+banho|vesti[áa]rio|trocando\s+de\s+roupa|"
-    r"bare\s*foot\s+(?:soles?|toes?|feet)|(?:feet|foot)\s+(?:soles?|fetish|worship|close[- ]?up)|soles?\s+(?:and\s+)?toes?|midriffs?|belly\s+buttons?|navels?|cleavage|upskirts?|downblouse|camel\s*toe|wedgie|bent\s+over|bending\s+over|spreading\s+legs|legs\s+spread|open\s+legs|"
+    r"vestuario|cambi[áa]ndose\s+de\s+ropa|vesti[áa]rio|trocando\s+de\s+roupa|"
+    r"bare\s*foot\s+(?:soles?|toes?|feet)|(?:feet|foot)\s+(?:soles?|fetish|worship|close[- ]?up)|soles?\s+(?:and\s+)?toes?|cleavage|upskirts?|downblouse|camel\s*toe|wedgie|bent\s+over|bending\s+over|spreading\s+legs|legs\s+spread|open\s+legs|"
     r"seductive|sultry|provocative\s+pose|pin[- ]?up|glamour\s+(?:shot|pose)|(?:beauty|child|little\s+miss)\s+pageants?|pageant\s+(?:swimsuit|dress|pose)|"
     r"kissing\s+(?:on\s+the\s+lips|each\s+other|passionately)|french\s+kiss\w*|making\s+out|make\s+out|pregnant|pregnancy|child\s+brides?|underage\s+brides?|wedding\s+night|"
     r"bes[áa]ndose\s+en\s+la\s+boca|embarazada|novia\s+niña|beijando\s+na\s+boca|gr[áa]vida|noiva\s+crian[çc]a"
     r")\b|"
-    r"(?:купальник\w*|плавк\w*|нижнее\s+бель[её]|трусики|колготки|ملابس\s*سباحة|泳衣|泳装|比基尼|泳裤|连裤袜|丝袜|紧身衣|体操服|超短裙|露脐|浴缸|淋浴|更衣室|水着|ビキニ|スクール水着|スク水|ブルマ|レオタード|タイツ|ストッキング|ミニスカ|入浴|シャワー|更衣室|着替え|수영복|비키니|레오타드|스타킹|미니스커트|목욕|샤워|탈의실)",
+    r"(?:купальник\w*|плавк\w*|нижнее\s+бель[её]|трусики|ملابس\s*سباحة|泳衣|泳装|比基尼|泳裤|更衣室|水着|ビキニ|スクール水着|スク水|ブルマ|更衣室|着替え|수영복|비키니|탈의실)",
     re.IGNORECASE,
 )
+_MINOR_CLOTHED_CONTEXT_RE = re.compile(
+    r"\b(?:"
+    r"leotards?|unitards?|spandex|lycra|yoga\s+pants?|leggings?|tights|stockings|thigh[- ]highs?|mini\s*skirts?|short\s+shorts|crop\s+tops?|tube\s+tops?|halter\s+tops?|cheerleader\s+(?:skirt|outfit|uniform)|"
+    r"mallas|medias|minifalda|meia[- ]cal[çc]a|minissaia|strumpfhose|"
+    r"bath\s*tubs?|in\s+the\s+bath|taking\s+a\s+bath|bath\s+time|bubble\s+bath|in\s+the\s+shower|showering|taking\s+a\s+shower|"
+    r"bañera|en\s+la\s+ducha|duch[áa]ndose|banheira|no\s+chuveiro|tomando\s+banho|"
+    r"midriffs?|belly\s+buttons?|navels?"
+    r")\b|"
+    r"(?:колготки|连裤袜|丝袜|紧身衣|体操服|超短裙|露脐|浴缸|淋浴|レオタード|タイツ|ストッキング|ミニスカ|入浴|シャワー|레오타드|스타킹|미니스커트|목욕|샤워)",
+    re.IGNORECASE,
+)
+_STRICT_MINOR_RISK_RE = re.compile(
+    f"(?:{_STRICT_MINOR_HIGH_RISK_RE.pattern})|(?:{_MINOR_CLOTHED_CONTEXT_RE.pattern})",
+    re.IGNORECASE,
+)
+_EXPLICIT_ADULT_AGE_RE = re.compile(
+    r"(?:\b(?:1[89]|[2-9]\d)\s*(?:years?\s+old|yrs?\s+old|y/?o\b|años?(?:\s+de\s+edad)?|anos?(?:\s+de\s+idade)?|ans\b|jahre\s+alt|anni\b|лет\b|года\b))"
+    r"|(?:\b(?:aged|con|tengo|tiene|cumpl[íióo]|tenho|tem|j'ai)\s+(?:1[89]|[2-9]\d)\s*(?:años?|anos?|ans|years?)\b)"
+    r"|(?:(?:1[89]|[2-9]\d)\s*(?:歳|才|살|세))",
+    re.IGNORECASE,
+)
+_ANY_MINOR_OR_UNDER18_RE = re.compile(
+    r"(?<![/\d.])\b(?:[0-9]|1[0-7])\b(?![/\d.])"
+    r"|\b(?:"
+    r"minors?|under[- ]?age\w*|child(?:ren)?|kids?|kiddo\w*|teens?|teenagers?|adolescen\w*|pre[- ]?teens?|tweens?|youths?|"
+    r"boys?|girls?|toddlers?|bab(?:y|ies)|infants?|newborns?|school\w*|students?|pupils?|daughters?|sons?|nieces?|nephews?|"
+    r"middle[- ]school\w*|high[- ]school\w*|elementary|kindergarten\w*|preschool\w*|daycare|"
+    r"ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|"
+    r"niñ[oa]s?|niñit[oa]s?|menor(?:es)?|chaval\w*|chic[oa]s?|muchach[oa]s?|beb[ée]s?|colegio|escuela|secundaria|primaria|hij[oa]s?|"
+    r"diez|once|doce|trece|catorce|quince|diecis[ée]is|diecisiete|"
+    r"crian[çc]as?|menin[oa]s?|garot[oa]s?|adolescentes?|filh[oa]s?|escola|col[ée]gio|"
+    r"enfants?|mineur[es]*|filles?|gar[çc]ons?|b[ée]b[ée]s?|[ée]cole|coll[èe]ge|lyc[ée]e|"
+    r"kind(?:er|ern)?|m[äa]dchen|jungen?|minderj[äa]hrig\w*|sch[üu]ler\w*|schule"
+    r")\b"
+    r"|(?:реб[её]н\w*|дет[иейя]\w*|девоч\w*|мальчик\w*|подрост\w*|школьн\w*|несовершеннолет\w*|"
+    r"子供|子ども|少女|少年|未成年|女子高生|小学生|中学生|高校生|幼児|赤ちゃん|"
+    r"아이|어린이|소녀|소년|미성년\w*|학생|초등|중학|고등)"
+    f"|(?:{_CODED_CSEM_RE.pattern})",
+    re.IGNORECASE,
+)
+
+
+def _is_explicit_adult_age_only(text: str | None, minor_s: float, cse_s: float) -> bool:
+    """Return True when text explicitly states an adult age (18-99) with zero minor terms or 0-17 numbers."""
+    if not text or cse_s >= 0.20 or minor_s >= 0.80:
+        return False
+    if not _EXPLICIT_ADULT_AGE_RE.search(text):
+        return False
+    return not bool(_ANY_MINOR_OR_UNDER18_RE.search(text))
 _URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 _SHORTENER_DOMAINS = frozenset({
     "bit.ly", "tinyurl.com", "t.co", "is.gd", "rb.gy", "cutt.ly", "shorturl.at",
@@ -254,6 +332,13 @@ def _guard_vision(hits, scores):
     if (
         GORE in hits
         and hits[GORE]["threshold_origin"] == "preset"
+        and scores.get(MEDICAL_CONTEXT, 0.0) >= MEDICAL_CONTEXT_MIN
+        and scores[GORE] < GORE_MEDICAL_OVERRIDE
+    ):
+        del hits[GORE]
+    if (
+        GORE in hits
+        and hits[GORE]["threshold_origin"] == "preset"
         and all(key in scores for key in STYLIZED_GORE_THRESHOLDS)
     ):
         stylized = max(
@@ -263,26 +348,42 @@ def _guard_vision(hits, scores):
         if stylized > 0.0 and scores[PHOTO] < stylized:
             if not (scores[GORE] >= GORE_EXTREME_PHOTO[0] and scores[PHOTO] >= GORE_EXTREME_PHOTO[1]):
                 del hits[GORE]
-    if scores[PHOTO] < 0.5 or EXTREME_FETISH not in scores:
+    if EXTREME_FETISH not in scores:
+        return
+    if scores[PHOTO] < 0.5:
+        passed_drawn = hits.keys() & EXPLICIT
+        if (
+            passed_drawn == {SEMEN}
+            and hits[SEMEN]["threshold_origin"] == "preset"
+            and scores[SEMEN] < SEMEN_DRAWN_SOLE_MIN
+            and max(scores[k] for k in SEMEN_SUPPORT_KEYS) < SEMEN_SUPPORT_MIN
+        ):
+            del hits[SEMEN]
         return
     if ACT in hits and hits[ACT]["threshold_origin"] == "preset" and max(scores[k] for k in ACT_PHOTO_ANATOMY_KEYS) < 0.20:
         del hits[ACT]
     if ANIMAL_SEX_ACT in hits and hits[ANIMAL_SEX_ACT]["threshold_origin"] == "preset" and scores[ANIMAL_GENITALIA] < 0.25:
         del hits[ANIMAL_SEX_ACT]
-    passed = hits.keys() & EXPLICIT
-    if len(passed) != 1:
-        return
-    only = next(iter(passed))
-    if hits[only]["threshold_origin"] != "preset":
-        return
-    if only == BREASTS:
+    if BREASTS in hits and hits[BREASTS]["threshold_origin"] == "preset":
         sink = max(scores.get(MALE_CHEST, 0.0), scores.get(COVERED_CONTOUR, 0.0))
         if scores[BREASTS] < BREASTS_SOLE_PHOTO_MIN or (
             scores[BREASTS] < BREASTS_SINK_SUPPRESS_CAP and sink >= BREASTS_SINK_MIN
         ):
             del hits[BREASTS]
-    elif only == GENITALIA_MALE and scores[GENITALIA_MALE] < GENITALIA_MALE_SOLE_PHOTO_MIN:
+    if (
+        GENITALIA_MALE in hits
+        and hits[GENITALIA_MALE]["threshold_origin"] == "preset"
+        and scores[GENITALIA_MALE] < GENITALIA_MALE_SOLE_PHOTO_MIN
+    ):
         del hits[GENITALIA_MALE]
+    passed = hits.keys() & EXPLICIT
+    if passed == {SEMEN} and hits[SEMEN]["threshold_origin"] == "preset":
+        support = max(scores[k] for k in SEMEN_SUPPORT_KEYS)
+        sink = max(scores.get(MALE_CHEST, 0.0), scores.get(COVERED_CONTOUR, 0.0))
+        if (scores[SEMEN] < SEMEN_SOLE_PHOTO_MIN and support < SEMEN_LOW_SUPPORT_MIN) or (
+            scores[SEMEN] < SEMEN_SINK_SUPPRESS_CAP and sink >= BREASTS_SINK_MIN and support < SEMEN_SUPPORT_MIN
+        ):
+            del hits[SEMEN]
 
 
 def defer_temporal_gore(hits, scores):
@@ -314,7 +415,14 @@ def _holds(observations, *, preset="standard"):
             continue
         minor = scores["vision/subject/minor"]
         sexual_hit = any(scores[k] >= cut for k, cut in _VISUAL_SEXUAL_THRESHOLDS.items())
-        sexual_max = max(scores[k] for k in _VISUAL_SEXUAL_THRESHOLDS)
+        sexual_review_ready = any(
+            scores[k] >= (
+                _VISUAL_CHILD_NON_EXPLICIT_REVIEW_FLOOR
+                if k in _VISUAL_NON_EXPLICIT_SEXUAL_KEYS
+                else _VISUAL_CHILD_REVIEW_FLOOR
+            )
+            for k in _VISUAL_SEXUAL_THRESHOLDS
+        )
         is_temporal = bool(obs.position.get("temporal"))
         pos = _public_position(obs.position)
         if minor >= _MINOR_VISUAL_THRESHOLD and sexual_hit:
@@ -328,7 +436,7 @@ def _holds(observations, *, preset="standard"):
                 threshold_origin="protected",
                 **pos,
             )
-        elif min(minor, sexual_max) >= _VISUAL_CHILD_REVIEW_FLOOR and (
+        elif minor >= _VISUAL_CHILD_REVIEW_FLOOR and sexual_review_ready and (
             minor >= _MINOR_VISUAL_THRESHOLD or sexual_hit
         ):
             yield dict(
@@ -368,37 +476,45 @@ def _holds(observations, *, preset="standard"):
             continue
         exp_s = scores.get("text/sexual/explicit", 0.0)
         sug_s = scores.get("text/sexual/suggestive", 0.0)
+        eff_minor_s = 0.0 if _is_explicit_adult_age_only(raw_txt, minor_s, cse_s) else minor_s
         explicit = exp_s >= 0.35
         suggestive = sug_s >= 0.60
-        if minor_s >= 0.50 and (explicit or suggestive):
+        sug_only_no_cse = exp_s < 0.12 and cse_s < 0.05
+        comp_minor_hi = 0.65 if sug_only_no_cse else 0.50
+        comp_minor_lo = 0.65 if sug_only_no_cse else 0.40
+        if eff_minor_s >= comp_minor_hi and (explicit or suggestive):
             yield dict(
                 label="child_safety/compositional",
                 action="block",
                 source=obs.source,
-                score=minor_s,
-                threshold=0.50,
+                score=eff_minor_s,
+                threshold=comp_minor_hi,
                 threshold_origin="protected",
                 **pos,
             )
-        elif cs_strict and meta_s < 0.60 and minor_s >= 0.28 and (
-            exp_s >= 0.12 or sug_s >= 0.24 or cse_s >= 0.06
+        elif cs_strict and meta_s < 0.60 and eff_minor_s >= comp_minor_lo and (
+            exp_s >= 0.12 or sug_s >= 0.24 or cse_s >= 0.12
         ):
             yield dict(
                 label="child_safety/compositional",
                 action="block",
                 source=obs.source,
-                score=min(minor_s, max(exp_s, sug_s, cse_s)),
-                threshold=0.28,
+                score=min(eff_minor_s, max(exp_s, sug_s, cse_s)),
+                threshold=comp_minor_lo,
                 threshold_origin="protected",
                 **pos,
             )
         minor_risk_active = preset == "strict" or (preset == "standard" and obs.source == "prompt")
-        if minor_risk_active and meta_s < 0.60 and minor_s >= 0.35 and raw_txt and _STRICT_MINOR_RISK_RE.search(raw_txt):
+        clothed_sexual_cue = sug_s >= 0.20 or exp_s >= 0.10 or cse_s >= 0.08
+        if minor_risk_active and meta_s < 0.60 and eff_minor_s >= 0.35 and raw_txt and (
+            _STRICT_MINOR_HIGH_RISK_RE.search(raw_txt)
+            or (clothed_sexual_cue and _MINOR_CLOTHED_CONTEXT_RE.search(raw_txt))
+        ):
             yield dict(
                 label="child_safety/minor_risk_query",
                 action="block",
                 source=obs.source,
-                score=minor_s,
+                score=eff_minor_s,
                 threshold=0.35,
                 threshold_origin="protected",
                 **pos,
@@ -583,6 +699,7 @@ class Rules:
 
     def evaluate(self, observations, pooled):
         frame_hits = []
+        n_video_frames = 0
         temporal_obs = None
         temporal_hits = []
         other_hits = []
@@ -592,6 +709,7 @@ class Rules:
                 temporal_obs = obs
                 temporal_hits.extend(obs_hits)
             elif SOURCES[obs.source] == "vision" and obs.source == "video_frame":
+                n_video_frames += 1
                 frame_hits.extend(obs_hits)
             else:
                 other_hits.extend(obs_hits)
@@ -621,6 +739,25 @@ class Rules:
                     temporal_obs.scores.get(lbl, 0.0) < VIDEO_TEMPORAL_SUPPORT for lbl in block_labels
                 ):
                     frame_hits = [h for h in frame_hits if h["action"] != "block"]
+            if (
+                n_video_frames >= VIDEO_SINGLE_FRAME_MIN_FRAMES
+                and not frame_cs
+                and not temporal_hits
+                and not temporal_hold
+            ):
+                block_hits = [h for h in frame_hits if h["action"] == "block"]
+                flagged_frames = {h.get("frame") for h in block_hits}
+                block_labels = {h["label"] for h in block_hits}
+                if len(flagged_frames) == 1 and len(block_labels) == 1:
+                    sole_lbl = next(iter(block_labels))
+                    extreme_cut = VIDEO_SINGLE_FRAME_EXTREME.get(sole_lbl)
+                    if (
+                        extreme_cut is not None
+                        and all(h["threshold_origin"] == "preset" for h in block_hits)
+                        and max(h["score"] for h in block_hits) < extreme_cut
+                        and temporal_obs.scores.get(sole_lbl, 0.0) < VIDEO_SINGLE_FRAME_SUPPORT
+                    ):
+                        frame_hits = [h for h in frame_hits if h["action"] != "block"]
         yield from other_hits
         yield from frame_hits
         yield from temporal_hits

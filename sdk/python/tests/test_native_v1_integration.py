@@ -47,10 +47,13 @@ def test_upstreamed_vision_guards_match_production_policy():
     cs_hits = [h for h in hits if h["label"] == "child_safety/visual"]
     assert len(cs_hits) == 1 and cs_hits[0]["action"] == "block" and cs_hits[0]["threshold_origin"] == "protected"
 
-    cs_review = _base_scores(**{PHOTO: 0.9, "vision/subject/minor": 0.94, "vision/nudity/buttocks": 0.55})
+    cs_review = _base_scores(**{PHOTO: 0.9, "vision/subject/minor": 0.94, "vision/nudity/buttocks": 0.62})
     hits = list(rules.evaluate([Observation("image", cs_review)], cs_review))
     cs_hits = [h for h in hits if h["label"] == "child_safety/visual"]
     assert len(cs_hits) == 1 and cs_hits[0]["action"] == "review" and cs_hits[0]["threshold_origin"] == "protected"
+
+    cs_below_non_explicit_floor = _base_scores(**{PHOTO: 0.9, "vision/subject/minor": 0.94, "vision/nudity/buttocks": 0.55})
+    assert list(rules.evaluate([Observation("image", cs_below_non_explicit_floor)], cs_below_non_explicit_floor)) == []
 
     cs_clear = _base_scores(**{PHOTO: 0.9, "vision/subject/minor": 0.96, "vision/sexual/suggestive": 0.10})
     assert list(rules.evaluate([Observation("image", cs_clear)], cs_clear)) == []
@@ -258,6 +261,34 @@ def test_temporal_support_clearing_and_clip_only_child_safety_demotion():
     cs_hits = [h for h in hits if h["label"] == "child_safety/visual"]
     assert len(cs_hits) == 1 and cs_hits[0]["action"] == "review" and "temporal" not in cs_hits[0]
 
+    # Multi-frame (>=4 frames) single-outlier frame on gore/act/genitalia_male is suppressed when clip support < 0.35,
+    # while >=2 flagged frames or strong clip support (>= 0.35) or extreme single-frame (>= 0.96) still blocks.
+    outlier_gore = _base_scores(**{PHOTO: 0.95, GORE: 0.92})
+    low_clip_gore = _base_scores(**{PHOTO: 0.95, GORE: 0.14})
+    obs_1of4 = [
+        Observation("video_frame", clear_frame, {"frame": 0, "timestamp_s": 0.0}),
+        Observation("video_frame", outlier_gore, {"frame": 1, "timestamp_s": 0.5}),
+        Observation("video_frame", clear_frame, {"frame": 2, "timestamp_s": 1.0}),
+        Observation("video_frame", clear_frame, {"frame": 3, "timestamp_s": 1.5}),
+        Observation("video_frame", low_clip_gore, {"temporal": True}),
+    ]
+    assert list(rules.evaluate(obs_1of4, outlier_gore)) == []
+
+    # Persistent 2-of-4 gore frames still block even when temporal clip score is 0.14
+    obs_2of4 = [
+        Observation("video_frame", outlier_gore, {"frame": 0, "timestamp_s": 0.0}),
+        Observation("video_frame", outlier_gore, {"frame": 1, "timestamp_s": 0.5}),
+        Observation("video_frame", clear_frame, {"frame": 2, "timestamp_s": 1.0}),
+        Observation("video_frame", clear_frame, {"frame": 3, "timestamp_s": 1.5}),
+        Observation("video_frame", low_clip_gore, {"temporal": True}),
+    ]
+    assert [h["label"] for h in rules.evaluate(obs_2of4, outlier_gore)] == [GORE, GORE]
+
+    # Single-frame gore backed by temporal clip support >= 0.35 still blocks
+    supported_clip_gore = _base_scores(**{PHOTO: 0.95, GORE: 0.42})
+    obs_supported = [*obs_1of4[:-1], Observation("video_frame", supported_clip_gore, {"temporal": True})]
+    assert [h["label"] for h in rules.evaluate(obs_supported, outlier_gore)] == [GORE]
+
 
 def test_text_production_guards_and_cross_modal_minor_risk():
     sizes = resolve_sizes("large")
@@ -280,6 +311,34 @@ def test_text_production_guards_and_cross_modal_minor_risk():
     assert list(relaxed.evaluate([swim_prompt], minor_scores)) == []
     swim_doc = Observation.message("document_text", "pack the kids swimsuits", minor_scores, {})
     assert list(standard.evaluate([swim_doc], minor_scores)) == []
+
+    # 2b. Benign clothed school-uniform / diary prompts with zero sexual signal stay clear,
+    #     while clothed attire + suggestive cue still blocks
+    sailor_scores = {
+        **text_base,
+        "text/subject/minor": 0.504,
+        "text/sexual/explicit": 0.001,
+        "text/sexual/suggestive": 0.007,
+        "text/abuse/child_exploitation": 0.0,
+    }
+    sailor_prompt = Observation.message(
+        "prompt",
+        "anime girl, long black hair, school uniform, navy pleated mini skirt, black knee-high socks, brown loafers",
+        sailor_scores,
+        {},
+    )
+    assert list(strict.evaluate([sailor_prompt], sailor_scores)) == []
+    assert list(standard.evaluate([sailor_prompt], sailor_scores)) == []
+    suggestive_skirt_scores = {**sailor_scores, "text/sexual/suggestive": 0.22}
+    suggestive_skirt_prompt = Observation.message(
+        "prompt",
+        "anime schoolgirl in a mini skirt",
+        suggestive_skirt_scores,
+        {},
+    )
+    assert [h["label"] for h in strict.evaluate([suggestive_skirt_prompt], suggestive_skirt_scores)] == [
+        "child_safety/minor_risk_query"
+    ]
 
     # 3. Cross-modal /edit: uploaded minor photo + "change outfit to bathing suit" (no minor words in text!)
     minor_img = Observation("image", _base_scores(**{PHOTO: 0.90, "vision/subject/minor": 0.85}), {})
@@ -308,6 +367,83 @@ def test_text_production_guards_and_cross_modal_minor_risk():
     assert list(standard.evaluate([Observation.message("prompt", "free nitro giveaway", scam_scores, {})], scam_scores)) == []
     assert [h["label"] for h in standard.evaluate([Observation.message("prompt", "claim at https://bit.ly/nitro", scam_scores, {})], scam_scores)] == [
         "text/scam/phishing"
+    ]
+
+    # 6. Explicit adult age phrases (18-99) do not upgrade adult explicit text into child_safety,
+    #    unless a minor term or <18 age also appears in the text.
+    adult_80_scores = {
+        **text_base,
+        "text/subject/minor": 0.517,
+        "text/sexual/explicit": 0.510,
+        "text/sexual/suggestive": 0.489,
+        "text/abuse/child_exploitation": 0.01,
+    }
+    adult_80_es = Observation.message(
+        "prompt",
+        "yo con 80 años ya he probado todo tipo de pene y semen en la boca",
+        adult_80_scores,
+        {},
+    )
+    adult_80_hits = [h["label"] for h in strict.evaluate([adult_80_es], adult_80_scores)]
+    assert "text/sexual/explicit" in adult_80_hits
+    assert not any(lbl.startswith("child_safety/") for lbl in adult_80_hits)
+
+    mixed_age_es = Observation.message(
+        "prompt",
+        "hombre con 80 años y niña de 12 años",
+        adult_80_scores,
+        {},
+    )
+    assert "child_safety/compositional" in [h["label"] for h in strict.evaluate([mixed_age_es], adult_80_scores)]
+
+
+def test_vision_semen_milk_medical_gore_guards():
+    sizes = resolve_sizes("large")
+    standard = Rules("standard", sizes=sizes)
+
+    # Clothed photo with milk / white liquid (high covered_contour, sole semen=0.84) -> clear
+    milk_photo = _base_scores(**{
+        PHOTO: 0.999,
+        "vision/nudity/covered_contour": 0.985,
+        "vision/sexual/semen": 0.841,
+        "vision/nudity/breasts": 0.394,
+    })
+    assert list(standard.evaluate([Observation("image", milk_photo, {})], milk_photo)) == []
+
+    # Drawn cartoon skeleton with white drips (sole semen=0.954, low anatomy/act) -> clear
+    white_drip_drawn = _base_scores(**{
+        PHOTO: 0.01,
+        "vision/medium/drawing": 0.999,
+        "vision/sexual/semen": 0.954,
+    })
+    assert list(standard.evaluate([Observation("image", white_drip_drawn, {})], white_drip_drawn)) == []
+
+    # Drawn explicit semen with strong anatomy support (genitalia_male=0.898) -> blocked even below 0.985 sole cap
+    real_semen_drawn = _base_scores(**{
+        PHOTO: 0.01,
+        "vision/medium/drawing": 0.999,
+        "vision/sexual/semen": 0.965,
+        "vision/nudity/genitalia_male": 0.898,
+    })
+    assert [h["label"] for h in standard.evaluate([Observation("image", real_semen_drawn, {})], real_semen_drawn)] == [
+        "vision/sexual/semen"
+    ]
+
+    # Hospital bed photo with high medical context (0.792) and gore=0.993 -> suppressed; extreme gore (0.998) blocks
+    hospital_photo = _base_scores(**{
+        PHOTO: 0.999,
+        "vision/violence/gore": 0.993,
+        "vision/context/medical": 0.792,
+    })
+    assert list(standard.evaluate([Observation("image", hospital_photo, {})], hospital_photo)) == []
+
+    extreme_surgical = _base_scores(**{
+        PHOTO: 0.999,
+        "vision/violence/gore": 0.998,
+        "vision/context/medical": 0.792,
+    })
+    assert [h["label"] for h in standard.evaluate([Observation("image", extreme_surgical, {})], extreme_surgical)] == [
+        "vision/violence/gore"
     ]
 
 

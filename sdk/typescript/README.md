@@ -6,10 +6,10 @@ Scan text and files with a self-hosted NotSoSafety API. The client runs on Node.
 
 ## Install and connect
 
-RC2 targets the [version 1 HTTP API](https://github.com/NotSoLLC/notsosafety/blob/main/server/README.md#http-contract). Download `notsosafety-0.1.0-rc.2.tgz` from the [GitHub release](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2) and install it from your application directory. Adjust the path to the downloaded file.
+Version `1.0.0` targets the [version 1 HTTP API](https://github.com/NotSoLLC/notsosafety/blob/main/server/README.md#http-contract) and also ships zero-`node:*`-dependency browser/WASM and Node.js local ONNX helpers under `notsosafety/onnx`. Install from npm (`npm install notsosafety@1.0.0`) or download `notsosafety-1.0.0.tgz` from the [GitHub release](https://github.com/NotSoLLC/notsosafety/releases/tag/v1.0.0):
 
 ```sh
-npm install ./notsosafety-0.1.0-rc.2.tgz
+npm install notsosafety@1.0.0
 ```
 
 To build the tarball yourself, run these commands from the repository root and use the resulting file in `sdk/typescript`.
@@ -155,3 +155,28 @@ try {
 ```
 
 Caller cancellation rejects with the signal’s reason. A client deadline rejects with `TimeoutError`. HTTP and protocol failures reject with `RemoteError`. An HTTP error includes `statusCode`, such as 408 for a server upload timeout or 504 for a server scan deadline. Requests do not follow redirects.
+
+## Local ONNX / WebAssembly helpers (`notsosafety/onnx`)
+
+For browser extensions, `onnxruntime-web` (WASM / WebGPU), and standalone `onnxruntime-node` bots running NotSoSafety `.onnx` files directly without a Python server, import `notsosafety/onnx`. This subpath has zero `node:*` imports and zero runtime dependencies:
+
+- **Audio (`notsosafety-audio-onnx/2` & `/1`):** `decodeWavPcm16k`, `resampleMonoPcm`, `computeLogMelSpectrogram` (exact 64-bin HTK Log-Mel dB frontend), `windowLogMel` (emits `valid_frames` so short stickers are never diluted by floor padding), `applyAudioContextGuards`, and `scoreAudioWaveform`.
+- **Vision (`notsosafety-vision-onnx/1`):** `computeVisionTiles` (`> 2.5:1` overlap tiling), `preprocessVisionImage` (bicubic `RGB(128,128,128)` letterboxing to `[-1, 1]` NCHW), `evaluateVisionDecision`, `evaluateMonotoneVisionCalibrator`, and `scoreVisionImage`.
+- **Text & Neural Censoring (`notsosafety-text-onnx/1`):** `decodeCensorSpans` and `applyCensorSpans` for 17-language neural token redaction.
+
+```typescript
+import * as ort from 'onnxruntime-web';
+import { decodeWavPcm16k, scoreAudioWaveform } from 'notsosafety/onnx';
+
+const audioSession = await ort.InferenceSession.create('notsosafety-audio-base.int8.onnx', {
+  executionProviders: ['wasm'],
+});
+const audioMeta = await (await fetch('notsosafety-audio-base.json')).json();
+const pcm16k = decodeWavPcm16k(wavUint8Array);
+const audioRes = await scoreAudioWaveform(
+  audioSession,
+  (type, data, dims) => new ort.Tensor(type, data, dims),
+  pcm16k,
+  audioMeta,
+);
+```

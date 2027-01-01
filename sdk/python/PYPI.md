@@ -8,10 +8,10 @@ Scan messages, images, video, audio and attachments for moderation. Run the mode
 
 Use Python 3.11 or newer for untrusted uploads. Python 3.10 supports the HTTP client and trusted local inputs. See [Security and privacy](https://github.com/NotSoLLC/notsosafety/blob/main/docs/security.md#python-and-untrusted-uploads) for details.
 
-For a local CPU scan, install the [RC2 wheel](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2) with the `text` extra. The registry commands below apply once RC2 is available on PyPI. To install from the downloaded wheel, replace `notsosafety[text]==0.1.0rc2` with `./notsosafety-0.1.0rc2-py3-none-any.whl[text]` and keep the quotes.
+For a local CPU scan, install `notsosafety` with the `text` extra from PyPI (or from the [1.0.0 wheel](https://github.com/NotSoLLC/notsosafety/releases/tag/v1.0.0) as `./notsosafety-1.0.0-py3-none-any.whl[text]`).
 
 ```sh
-python -B -m pip install --no-compile "notsosafety[text]==0.1.0rc2"
+python -B -m pip install --no-compile "notsosafety[text]==1.0.0"
 notsosafety scan --model small --only text --text "A walk in the park." --json
 ```
 
@@ -73,7 +73,7 @@ To use just the custom policy, call `scanner.scan(text="Get 50% off today only!"
 Install the `standard` extra for local CPU inference. For video and compressed audio, install FFmpeg and make sure both `ffmpeg` and `ffprobe` are on your path.
 
 ```sh
-python -B -m pip install --no-compile "notsosafety[standard]==0.1.0rc2"
+python -B -m pip install --no-compile "notsosafety[standard]==1.0.0"
 notsosafety scan photo.jpg --json
 ```
 
@@ -108,7 +108,7 @@ The original and encoded video must both pass the selected checks with `client_c
 
 ## Connect to a self-hosted server
 
-On the server, install `notsosafety[standard,server]==0.1.0rc2` and run `notsosafety-server --model small`. On the client, install the base package with `python -B -m pip install --no-compile notsosafety==0.1.0rc2`. The client needs no model downloads.
+On the server, install `notsosafety[standard,server]==1.0.0` and run `notsosafety-server --model small`. On the client, install the base package with `python -B -m pip install --no-compile notsosafety==1.0.0`. The client needs no model downloads.
 
 ```python
 from notsosafety import Scanner

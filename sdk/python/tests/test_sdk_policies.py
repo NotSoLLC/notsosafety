@@ -95,13 +95,14 @@ def test_every_preset_source_and_threshold(vision, text, audio):
                 for policy, cut in zip(policies, cuts, strict=True):
                     assert policy.action(label) == policies[0].action(label)
                     assert policy._cut(label, source, style)[:2] == (cut, "preset")
-                    # Exercise both sides of the exact boundary. The five guarded
+                    # Exercise both sides of the exact boundary. The six guarded
                     # explicit categories have separate evidence requirements.
                     if label in {
                         "vision/sexual/extreme_fetish",
                         "vision/sexual/act",
                         "vision/nudity/breasts",
                         "vision/nudity/genitalia_male",
+                        "vision/sexual/semen",
                         "vision/animal/sex_act",
                     }:
                         continue
@@ -310,10 +311,24 @@ def test_semantic_guards_suppress_unconfirmed_act_and_animal_sex_act_pair():
     policy = vr.VisionFramePolicy
     raw = dict.fromkeys(policy.VISION_CATEGORIES | policy.VISION_SCORE_ONLY, 0.0)
     raw[policy.VISION_STYLE_KEY] = 0.85
-    raw[policy.VISION_ACT_KEY] = 0.45
-    raw[policy.VISION_ANIMAL_SEX_ACT_KEY] = 0.40
+    raw[policy.VISION_ACT_KEY] = 0.70
+    raw[policy.VISION_ANIMAL_SEX_ACT_KEY] = 0.60
     assert policy._adult_flags(raw, {}, True) == []
-    assert policy._adult_flags({**raw, "v5_nudity_buttocks": 0.25}, {}, True) == [policy.VISION_ACT_KEY]
+    assert policy._adult_flags({**raw, "v5_nudity_buttocks": 0.25}, {}, True) == []
+    assert policy._adult_flags({**raw, "v5_nudity_buttocks": 0.55}, {}, True) == [policy.VISION_ACT_KEY]
     assert policy._adult_flags({**raw, policy.VISION_ANIMAL_GENITALIA_KEY: 0.30}, {}, True) == [
         policy.VISION_ANIMAL_SEX_ACT_KEY
     ]
+
+
+def test_non_explicit_visual_child_review_floor():
+    rules = Rules("standard", sizes=resolve_sizes("large"))
+    base = dict.fromkeys((k for k in rules.table if k.startswith("vision/")), 0.0)
+    base[PHOTO] = 0.90
+    base["vision/subject/minor"] = 0.95
+    # Suggestive at 0.58 clears clothed-anime false holds; 0.60 holds; explicit at 0.50 still holds
+    assert list(rules.evaluate([Observation("image", {**base, "vision/sexual/suggestive": 0.58})], base)) == []
+    held_sug = list(rules.evaluate([Observation("image", {**base, "vision/sexual/suggestive": 0.60})], base))
+    assert [(h["label"], h["action"]) for h in held_sug] == [("child_safety/visual", "review")]
+    held_exp = list(rules.evaluate([Observation("image", {**base, "vision/nudity/breasts": 0.50})], base))
+    assert [(h["label"], h["action"]) for h in held_exp] == [("child_safety/visual", "review")]

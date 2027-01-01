@@ -8,16 +8,16 @@ Use `Scanner` or `AsyncScanner` to run checks locally or [connect to a self-host
 
 Use Python 3.11 or newer in a virtual environment for [untrusted uploads](../../docs/security.md#python-and-untrusted-uploads). Python 3.10 supports the HTTP client and trusted local inputs. The `standard` extra runs the models on CPU. Install FFmpeg and ffprobe on your executable search path for video and compressed audio.
 
-To try RC2 from source, run this command from the repository root or the top level of the full SDK source archive.
+To install from source, run this command from the repository root or the top level of the full SDK source archive.
 
 ```sh
 python -B -m pip install --no-compile './sdk/python[standard]'
 ```
 
-You can also download the wheel and `SHA256SUMS` from the [RC2 release](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2). In the download directory, compare the output of `shasum -a 256 notsosafety-0.1.0rc2-py3-none-any.whl` on macOS or `sha256sum notsosafety-0.1.0rc2-py3-none-any.whl` on Linux with the matching entry. Then install the wheel.
+You can install `"notsosafety[standard]==1.0.0"` from PyPI, or download the wheel and `SHA256SUMS` from the [1.0.0 release](https://github.com/NotSoLLC/notsosafety/releases/tag/v1.0.0). In the download directory, compare the output of `shasum -a 256 notsosafety-1.0.0-py3-none-any.whl` on macOS or `sha256sum notsosafety-1.0.0-py3-none-any.whl` on Linux with the matching entry. Then install the wheel.
 
 ```sh
-python -B -m pip install --no-compile './notsosafety-0.1.0rc2-py3-none-any.whl[standard]'
+python -B -m pip install --no-compile './notsosafety-1.0.0-py3-none-any.whl[standard]'
 ```
 
 For text alone, replace `standard` with `text` in your install command. Inspect the plan and scan a message. The first scan downloads missing model files from Hugging Face.

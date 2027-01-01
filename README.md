@@ -2,7 +2,7 @@
 
 Scan messages, images, video, audio and documents for moderation. Python can run the models locally. Python and Node.js can also send inputs to a self-hosted HTTP server.
 
-**[Release candidate 2](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2)** includes the Python `0.1.0rc2` wheel and source archive, the Node.js `0.1.0-rc.2` package and their SHA-256 checksums. You can also [build the packages locally](#build-the-packages-from-source).
+**[Release 1.0.0](https://github.com/NotSoLLC/notsosafety/releases/tag/v1.0.0)** includes the Python `1.0.0` wheel and source archive, the Node.js `1.0.0` package and their SHA-256 checksums. You can also [build the packages locally](#build-the-packages-from-source).
 
 | Start here | What you can do |
 | --- | --- |
@@ -28,7 +28,7 @@ The [CI workflow](.github/workflows/ci.yml) targets Linux, Windows and macOS. Th
 | Component | Minimum runtime | CI targets | Install |
 | --- | --- | --- | --- |
 | Local Python scanner and CLI | Python 3.10 | 3.10, 3.11, 3.12, 3.13 | `text` for text alone or `standard` for CPU scans |
-| Self-hosted HTTP API | Python 3.10 or Docker | 3.10, 3.11, 3.12, 3.13 | `standard,server` or `ghcr.io/notsollc/notsosafety:0.1.0rc2` |
+| Self-hosted HTTP API | Python 3.10 or Docker | 3.10, 3.11, 3.12, 3.13 | `standard,server` or `ghcr.io/notsollc/notsosafety:1.0.0` |
 | Python HTTP client | Python 3.10 | 3.10, 3.11, 3.12, 3.13 | Base package without extras |
 | Node.js HTTP client | Node.js 20.3 | 20, 22, 24 | npm package with TypeScript declarations |
 
@@ -59,9 +59,9 @@ The builder runs Twine checks, installs the Python wheel and source distribution
 
 On success, `release/` contains `SHA256SUMS` and three packages.
 
-- `notsosafety-0.1.0rc2-py3-none-any.whl` is the Python wheel.
-- `notsosafety-0.1.0rc2.tar.gz` contains the Python source distribution.
-- `notsosafety-0.1.0-rc.2.tgz` is the npm package.
+- `notsosafety-1.0.0-py3-none-any.whl` is the Python wheel.
+- `notsosafety-1.0.0.tar.gz` contains the Python source distribution.
+- `notsosafety-1.0.0.tgz` is the npm package.
 
 ## License
 

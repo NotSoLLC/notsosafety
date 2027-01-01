@@ -1,5 +1,14 @@
 # NotSoSafety SDK release notes
 
+## Python 1.0.0 and Node.js 1.0.0
+
+[Download 1.0.0](https://github.com/NotSoLLC/notsosafety/releases/tag/v1.0.0) or install `notsosafety==1.0.0` from PyPI and `notsosafety@1.0.0` from npm.
+
+- Updated all pinned Vision (`s1-v5.3.1` Large, Small and Nano), Text (`text-v2.7` Base and Small with 30-language neural adult-vs-minor and counterspeech contrast calibration plus 17-language single-pass censoring exports) and Audio (`audio-v1.1` Base and Small with `valid_frames` short-clip masking and WASM-compatible `nbits` INT8 weights) checkpoints to `v1.0.0`.
+- Added language-agnostic paragraph-preserving per-window prompt evaluation (`1,024`-character windows) so unrelated safe youth and adult passages in long multi-paragraph documents do not cross-pollinate, and added multi-frame (`>= 4` frames) single-outlier video/GIF temporal persistence (`nss-v1.7`).
+- Added clothed white-liquid `vision/sexual/semen`-only look-alike suppression (after photo chest-contour and low-confidence anatomy suppression) and clinical medical context `vision/violence/gore` thresholds across Python and TypeScript (`notsosafety/onnx`).
+- Exported zero-`node:*`-dependency browser/WASM and Node.js local ONNX helpers under `notsosafety/onnx` (64-bin HTK Log-Mel audio frontend, WAV decoder, bicubic letterbox & `> 2.5:1` aspect vision tiling, monotone 30-logit calibrator, 17-language censor span decoding and `splitLongTextWindows`).
+
 ## Python 0.1.0rc2 and Node.js 0.1.0-rc.2
 
 [Download RC2](https://github.com/NotSoLLC/notsosafety/releases/tag/v0.1.0rc2) and review your policies on representative inputs before upgrading.

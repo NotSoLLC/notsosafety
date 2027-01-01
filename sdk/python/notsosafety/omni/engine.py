@@ -453,15 +453,48 @@ def _audio_one(client, owner):
         return []
 
 
+def _split_prompt_windows(text, width=1024, step=896):
+    chunks = []
+    n = len(text)
+    start = 0
+    while start < n:
+        end = min(n, start + width)
+        if end < n:
+            lo = start + width // 2
+            cut = max(text.rfind("\n", lo, end), text.rfind(". ", lo, end), text.rfind(" ", lo, end))
+            if cut > lo:
+                end = cut + (2 if text[cut:cut + 2] == ". " else 1)
+        piece = text[start:end]
+        if piece.strip():
+            chunks.append((start, piece))
+        if end >= n:
+            break
+        nxt = max(start + 1, end - (width - step))
+        start = nxt
+    return chunks
+
+
 def _score_prompt(client, entry):
     for stream in entry.streams:
         if stream["source"] != "prompt":
             continue
         client.devices.begin()
         try:
-            scores, entry.neural_spans = client.models.text_spans(stream["text"])
+            text = stream["text"]
+            scores, entry.neural_spans = client.models.text_spans(text)
+            if len(text) > 1024 and (hasattr(client.models, "text_batch") or hasattr(client.models, "text")):
+                wins = _split_prompt_windows(text)
+                if len(wins) > 1:
+                    if hasattr(client.models, "text_batch"):
+                        win_scores = client.models.text_batch([w for _, w in wins])
+                    else:
+                        win_scores = [client.models.text(w) for _, w in wins]
+                    entry.record_routes(client.devices.report())
+                    for (off, w_txt), w_sc in zip(wins, win_scores, strict=True):
+                        entry.accept("text", w_txt, "prompt", {"offset": off}, w_sc)
+                    break
             entry.record_routes(client.devices.report())
-            entry.accept("text", stream["text"], "prompt", {}, scores)
+            entry.accept("text", text, "prompt", {}, scores)
         except DeviceError:
             raise
         except Exception as exc:  # noqa: BLE001

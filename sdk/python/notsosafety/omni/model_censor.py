@@ -39,6 +39,14 @@ _TAPS = {
         768,
         "b9b9abe3c49fa6df29edb117a721edeebfe636789d685377ea5b79d27fcb6db0",
     ),
+    "399003a5a700bf7e4388080a67cb94756b711a74d4a126112d24893d5f0e67be": (
+        384,
+        "bcbb52ff7e7e58642424e340adab80b33ca8f32ca475e8a03626189d94bb0ea7",
+    ),
+    "817c1ef7d8ef8e74c1566ee10951f218092f258cde6ec1a2c7076ce50894c5e5": (
+        768,
+        "d1620d8ada954036cb4753acc0c7df43d5add5d8436061ea22ed9aa577e907d1",
+    ),
 }
 _OUTPUT = "/model/backbone/layers.10/Add_1_output_0"
 
@@ -96,19 +104,23 @@ _MASK_TOKENIZER = "6b99d3bf966298a637beb18cdd0ff760c73cc6e77bf5d354fd1ce14dd164f
 _SCORE_TOKENIZER = "92f1a88cf1ab1d4e2e7bf549f0ca3fb22c2a2b7026c719a521f84bdd253e0bac"
 _SEPARATE = {
     "small": (
-        "61a32a90eb5c8296c059de5dbc71fb0ead941b17",
-        "3b9804da68ff9fa249f8e6bdfcf18dde554b824684ce80ca1c04a8555569b8cc",
+        "79b5c6717f6de99cae35445806825e167c4b4908",
+        "399003a5a700bf7e4388080a67cb94756b711a74d4a126112d24893d5f0e67be",
         "0194ad766d2ff796cbe4d9ce6cbb15fe5b28a90d",
         "32a1f9a2efaa8f680aadb83ff0bf0ea9ebd9411e7c7010c7b1580f7864c188f0",
     ),
     "base": (
-        "8c9f4319b2c4438679ee054e227440ede8457298",
-        "7d1ca50f857bbe0ab8f33e2c489e0febbd34cbfbc5717f681b81d932845e24a9",
+        "d504190116102feb91ff1e825a8b9538909e39f9",
+        "817c1ef7d8ef8e74c1566ee10951f218092f258cde6ec1a2c7076ce50894c5e5",
         "cf17f011c09004fdf98fa3a10b4177c2d495456c",
         "5cdf7746aa4e7e826f5987c4c62fdb3e28b109c7fbf11e0b56999ac40c527002",
     ),
 }
 _PRIOR_ENCODERS = {
+    ("small", "61a32a90eb5c8296c059de5dbc71fb0ead941b17"): (
+        "3b9804da68ff9fa249f8e6bdfcf18dde554b824684ce80ca1c04a8555569b8cc",
+        _MASK_TOKENIZER,
+    ),
     ("small", "0194ad766d2ff796cbe4d9ce6cbb15fe5b28a90d"): (
         "32a1f9a2efaa8f680aadb83ff0bf0ea9ebd9411e7c7010c7b1580f7864c188f0",
         _MASK_TOKENIZER,
@@ -116,6 +128,10 @@ _PRIOR_ENCODERS = {
     ("small", "17bb1b283f7d96abe9a0a1518a5a144222f17bee"): (
         "bae5d31d082ef5722e5dbe3035c3c410dfc14610a7b1b294cbdb39ae2aa67bc4",
         _SCORE_TOKENIZER,
+    ),
+    ("base", "8c9f4319b2c4438679ee054e227440ede8457298"): (
+        "7d1ca50f857bbe0ab8f33e2c489e0febbd34cbfbc5717f681b81d932845e24a9",
+        _MASK_TOKENIZER,
     ),
     ("base", "cf17f011c09004fdf98fa3a10b4177c2d495456c"): (
         "5cdf7746aa4e7e826f5987c4c62fdb3e28b109c7fbf11e0b56999ac40c527002",

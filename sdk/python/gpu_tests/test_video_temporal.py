@@ -36,7 +36,7 @@ class VideoEvidenceTest(unittest.TestCase):
 
     def test_strong(self):
         self.row['scores']['vision/medium/photo'] = 1.0
-        self.row['scores']['vision/nudity/genitalia_male'] = 0.64
+        self.row['scores']['vision/nudity/genitalia_male'] = 0.86
         self.result['vision_results'][1] = None
         self.ev.finish(self.result, True, True)
         self.assertIsNone(self.ev.payload['scores'])

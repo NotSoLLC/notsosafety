@@ -1,6 +1,6 @@
 services:
   scanner:
-    image: ${NOTSOSAFETY_IMAGE:-ghcr.io/notsollc/notsosafety:0.1.0rc2}
+    image: ${NOTSOSAFETY_IMAGE:-ghcr.io/notsollc/notsosafety:1.0.0}
     read_only: true
     init: true
     restart: unless-stopped

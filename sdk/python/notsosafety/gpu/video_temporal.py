@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 from .vision_review import VIDEO_POLICY, temporal_strength
 
-CHECKPOINT_SHA = '083d08ea5539c42f469a1a236fc80231f32233285771fe5ae1987c92bb559863'
+CHECKPOINT_SHA = 'a183eafc2523cab9ceabfadae435f6eccf5c09b65ab88780e5467acfb8e56800'
 
 
 def load_head(directory, scorer):
     from .video_model import NotSoSafetyVideoMIL
 
     config = Path(directory) / 'config.json'
-    if hashlib.sha256(config.read_bytes()).hexdigest() != '32cb3b9bdad20de8df7029dcf5935fbf418a075c93515c30c291240977a1bff2':
+    if hashlib.sha256(config.read_bytes()).hexdigest() != '3e2db63c9a99c29d8fe0d60ce101fcdd85c695ea04b1741b152d0ab513176231':
         raise ValueError('Unexpected temporal configuration')
     weights = Path(directory) / 'model.safetensors'
     if hashlib.sha256(weights.read_bytes()).hexdigest() != CHECKPOINT_SHA:
